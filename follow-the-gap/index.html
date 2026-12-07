@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Follow the Gap verstehen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sachlich, Laborblatt, ruhig
+   IDEA: ein Scan Schritt für Schritt durch calculation.py, dann dasselbe im Regelkreis auf einer Strecke
+   COLOUR and TYPE: Stein, Schwarz, Ziegelrot (auf 0 gesetzt), Blau (Sprung), Grün (gewählte Lücke / Ziel), Ocker (verkürzt); Schibsted Grotesk
+   LAYOUT: wie lidar und stiffness-and-damping: Prüfstand + Regler pro Kapitel, Spickzettel am Schluss */
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--pan:light-dark(#fff,#211f1c);--ink:light-dark(#141210,#ece9e4);--mut:light-dark(#5d5850,#a49e95);--line:light-dark(#cfcac2,#3a3632);--acc:#c8371e;--acc2:light-dark(#1d5f8a,#6fb0dc);--ok:light-dark(#1f7a52,#5fc28f);--amb:light-dark(#b8740c,#e0a645)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2{line-height:1.05;text-wrap:balance;margin:0 0 .4em}h1{font-size:clamp(32px,5vw,48px)}h2{font-size:clamp(24px,3vw,32px)}h3{font-size:19px;margin:0 0 .3em}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}.alt{background:var(--pan)}
+p{max-width:70ch}code{overflow-wrap:anywhere;font-size:.92em}pre,.scroll{overflow-x:auto}a{color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.lead{color:var(--mut);font-size:17px;margin:0 0 24px}
+.nav{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin:0 0 22px}.nav a{color:var(--mut)}
+.rig{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;margin-top:20px}
+.stage{background:var(--pan);border:1px solid var(--line);display:grid;grid-template-rows:minmax(340px,1fr) auto}
+.alt .stage,.alt .ctl{background:var(--bg)}
+.cvb{position:relative}.cvb canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#fgS{touch-action:none}
+.tag{position:absolute;left:12px;top:10px;right:12px;font-size:13px;color:var(--mut);pointer-events:none}.tag b{color:var(--ink)}
+.plots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));border-top:1px solid var(--line)}
+.plot{position:relative;height:170px}.plot canvas{position:absolute;inset:0;width:100%;height:100%}
+.ctl{background:var(--pan);border:1px solid var(--line);padding:18px;display:flex;flex-direction:column;gap:12px}
+.ctl h3{font-size:15px;margin:4px 0 -4px}
+.row label{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:500}
+.row output{font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{width:100%;height:32px;accent-color:var(--acc)}
+.hint{font-size:13px;color:var(--mut);margin:0}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;font-size:14px;min-height:44px;padding:0 14px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button:hover,button.on{background:var(--ink);color:var(--pan)}.alt button:hover,.alt button.on{color:var(--bg)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.seg{display:flex}.seg button{flex:1;padding:0 8px}.seg button+button{border-left:0}
+.res{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+.res div{background:var(--pan);padding:8px 10px}.alt .res div{background:var(--bg)}.res small{display:block;font-size:13px;color:var(--mut)}.res b{font-size:17px;font-variant-numeric:tabular-nums;display:block;line-height:1.3}
+.info{font-size:14px;border-left:3px solid var(--ink);padding-left:10px}.info p{margin:0 0 4px}.info code{color:var(--mut)}
+.ex{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;margin:18px 0 0}
+.ex div{border-top:2px solid var(--ink);padding-top:10px;font-size:15px}.ex b{display:block}
+.eq{background:var(--bg);border:1px solid var(--line);padding:14px 18px;font-size:17px;overflow-x:auto;white-space:nowrap;margin:0 0 10px}
+.eq em{font-style:normal;color:var(--acc);font-weight:700}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:24px 40px;margin-top:24px}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:700;border-bottom:2px solid var(--ink)}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mut);padding:8px 12px;border-top:1px solid var(--line)}.key i{display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:-1px}
+@media(max-width:860px){.rig{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+</head>
+<body>
+
+<!-- ================= 1 Ein Scan ================= -->
+<section class="band"><div class="wrap">
+<h1>Follow the Gap: Wo ist Platz, und wohin lenke ich?</h1>
+<p class="lead">Der Algorithmus aus <code>athena_follow_the_gap</code> zum Ausprobieren: ein Lidar-Scan Schritt für Schritt, Varianten für Sicherheitsblase und Zielwahl, und ein Auto, das damit Runden fährt.</p>
+<nav class="nav scroll"><a href="#scan">Ein Scan</a><a href="#fahren">Im Regelkreis</a><a href="#code">Im Code</a><a href="#spick">Spickzettel</a></nav>
+<h2 id="scan">Ein Scan, fünf Schritte</h2>
+<p>Das Lidar liefert pro Strahl eine Distanz. Follow the Gap sucht darin Sprünge (Kanten von Hindernissen), sperrt um jede Kante einen Bereich in Fahrzeugbreite, und fährt in die beste freie Lücke.</p>
+<div class="rig">
+ <div class="stage">
+  <div class="cvb"><canvas id="fgS"></canvas><div class="tag">Von oben · Lidar vorne am Auto, 180° Sicht · <b>Kästen lassen sich ziehen</b></div></div>
+  <div class="key"><span><i style="background:var(--mut)"></i>Scan-Punkt</span><span><i style="background:var(--acc2)"></i>Sprung</span><span><i style="border:2px solid var(--acc)"></i>auf 0 gesetzt</span><span><i style="background:var(--amb)"></i>verkürzt</span><span><i style="background:var(--ok);opacity:.35"></i>gewählte Lücke</span><span><i style="background:var(--ok)"></i>Ziel</span></div>
+  <div class="plots"><div class="plot"><canvas id="fgP"></canvas></div></div>
+ </div>
+ <div class="ctl">
+  <div class="seg" role="group" aria-label="Schritt" id="fStep"><button data-s="1">1 Scan</button><button data-s="2">2 Sprung</button><button data-s="3">3 Blase</button><button data-s="4">4 Lücke</button><button data-s="5" class="on">5 Ziel</button></div>
+  <div class="info" id="fInfo"></div>
+  <div class="btns" id="fPre"></div>
+  <div class="row"><label for="pw">CAR_WIDTH (Blasenbreite)<output id="pwo"></output></label><input id="pw" type="range" min="0.05" max="0.6" step="0.01" value="0.21"></div>
+  <div class="row"><label for="pm">MINIMAL_DISPARITY_GAP<output id="pmo"></output></label><input id="pm" type="range" min="0.1" max="3" step="0.05" value="1.4"></div>
+  <div class="row"><label for="pd">DISPARITY_DISTANCE<output id="pdo"></output></label><input id="pd" type="range" min="0.5" max="12" step="0.1" value="3.5"></div>
+  <div class="row"><label for="pi">Winkelauflösung Lidar<output id="pio"></output></label><input id="pi" type="range" min="0.25" max="3" step="0.05" value="0.8"></div>
+  <h3>Varianten</h3>
+  <div class="seg" role="group" aria-label="Blase" id="vBub"><button data-v="athena" class="on">Blase wie athena</button><button data-v="near">an näherer Seite</button><button data-v="ext">verkürzen</button></div>
+  <div class="seg" role="group" aria-label="Lücke" id="vGap"><button data-v="mean" class="on">Lücke: Ø Distanz</button><button data-v="wide">breiteste</button></div>
+  <div class="seg" role="group" aria-label="Ziel" id="vTgt"><button data-v="far" class="on">Ziel: weitester Punkt</button><button data-v="mid">Mitte</button></div>
+  <div class="btns"><button id="vCl">+ Blase um nächsten Punkt</button><button id="fDef">Zurück auf athena-Werte</button></div>
+  <div class="res">
+   <div><small>Sprünge</small><b id="rD"></b></div>
+   <div><small id="rZl">Strahlen auf 0</small><b id="rZ"></b></div>
+   <div><small>Lücken</small><b id="rG"></b></div>
+   <div><small>Ziel</small><b id="rT"></b></div>
+   <div><small>Lenkbefehl θ · sf</small><b id="rS"></b></div>
+   <div><small>Zielstrahl an Hindernis</small><b id="rC"></b></div>
+  </div>
+  <p class="hint">Kein Echo = 12 m. Lenkwinkel positiv = links. „Zielstrahl an Hindernis“: kleinster seitlicher Abstand eines Scan-Punkts zur Linie Auto→Ziel; rot, wenn kleiner als die halbe Fahrzeugbreite.</p>
+ </div>
+</div>
+<div class="ex">
+ <div><b>Kurve links: die Blase fehlt</b>Preset „Kurve links“, Blase wie athena. Die Innenkante wird nicht als Sprung erkannt und das Ziel liegt direkt hinter der Ecke. Auf „an näherer Seite“ wechseln: Die Blase sitzt an der Kante, das Ziel rückt nach aussen.</div>
+ <div><b>Warum nur links?</b>athena prüft beim Strahlpaar (i, i+1) die Distanz von Strahl i und setzt die Blase um i. Strahl i ist der rechte. Liegt die nahe Seite rechts (Ecke rechts), passt das. Liegt sie links, ist Strahl i der ferne Punkt: zu weit für DISPARITY_DISTANCE, und die Blase wäre zu schmal.</div>
+ <div><b>Zwei Lücken</b>Preset „Zwei Lücken“, Blase „an näherer Seite“. Ø Distanz wählt die Öffnung, durch die man am tiefsten sieht. „breiteste“ zählt nur Strahlen und wählt den breiten Bereich vor der Wand: breit, aber eine Sackgasse. Kasten hinter die linke Öffnung ziehen und zusehen, wie die Wahl kippt.</div>
+ <div><b>Verkürzen statt nullen</b>„verkürzen“ setzt die Strahlen hinter der Kante auf die Distanz der Kante (Disparity Extender). Es entstehen keine Löcher, die Lücke bleibt ganz, und der weiteste Punkt hält von selbst Abstand zur Ecke.</div>
+</div>
+</div></section>
+
+<!-- ================= 2 Regelkreis ================= -->
+<section class="band alt" id="fahren"><div class="wrap">
+<h2>Im Regelkreis: Dieselbe Logik fährt eine Strecke</h2>
+<p>Bei jedem Scan rechnet der Algorithmus neu, das Auto (Einspurmodell, Radstand 0.26 m, Lenkung max. 0.33 rad wie im athena-Node) folgt dem Lenkbefehl bis zum nächsten Scan. Parameter und Varianten aus dem ersten Abschnitt gelten auch hier.</p>
+<div class="rig">
+ <div class="stage">
+  <div class="cvb"><canvas id="sim"></canvas><div class="tag">Von oben · aktueller Scan, <b>grün</b>: Ziel · rot blinkend: Kollision</div></div>
+  <div class="plots"><div class="plot" style="height:130px"><canvas id="simP"></canvas></div></div>
+ </div>
+ <div class="ctl">
+  <div class="btns" id="sTrk"></div>
+  <div class="seg" role="group" aria-label="Fahrtrichtung" id="sDir"><button data-v="l" class="on">links herum</button><button data-v="r">rechts herum</button></div>
+  <div class="btns"><button id="sRun" class="on">Pause</button><button id="sRst">Neu starten</button><button id="sTr" class="on">Spur</button></div>
+  <div class="seg" role="group" aria-label="Geschwindigkeit" id="sV"><button data-v="c" class="on">v konstant</button><button data-v="sf">v = speed_factor</button></div>
+  <div class="row"><label for="sv">v konstant (Node: 0.8)<output id="svo"></output></label><input id="sv" type="range" min="0.2" max="3" step="0.1" value="0.8"></div>
+  <div class="row"><label for="sk">Lenkverstärkung (δ = k · θ)<output id="sko"></output></label><input id="sk" type="range" min="0.2" max="2" step="0.05" value="1"></div>
+  <div class="btns"><button id="sSF">Lenkung × speed_factor (wie calculation.py)</button></div>
+  <div class="row"><label for="sh">Scanrate<output id="sho"></output></label><input id="sh" type="range" min="2" max="40" step="1" value="10"></div>
+  <div class="row"><label for="st">Zeitraffer<output id="sto"></output></label><input id="st" type="range" min="0.25" max="4" step="0.25" value="1"></div>
+  <div class="res">
+   <div><small>Runden</small><b id="sL"></b></div>
+   <div><small>Letzte Runde</small><b id="sLt"></b></div>
+   <div><small>Beste Runde</small><b id="sB"></b></div>
+   <div><small>Kollisionen</small><b id="sC"></b></div>
+   <div><small>Stillstand (keine Lücke)</small><b id="sS"></b></div>
+   <div><small>v jetzt</small><b id="sVn"></b></div>
+  </div>
+  <p class="hint">Nach einer Kollision oder 1.5 s ohne Lücke wird das Auto auf die Mittellinie zurückgesetzt. Keine Reifen, kein Schlupf, kein Rauschen.</p>
+ </div>
+</div>
+<div class="ex">
+ <div><b>Ecken schneiden</b>Strecke „Oval“, links herum, athena-Blase: Das Auto zielt auf den Punkt direkt hinter der Innenkante und streift sie. Rechts herum oder mit „an näherer Seite“ fährt es deutlich sauberer.</div>
+ <div><b>Lange Wände</b>Auch mit korrigierter Blase gibt es Kollisionen am Kurvenausgang. Eine Wand unter flachem Winkel liefert stetige Distanzen, also keinen Sprung und keine Blase. „+ Blase um nächsten Punkt“ (klassisches Follow the Gap) behebt das.</div>
+ <div><b>Scanrate</b>Auf 3 Hz stellen. Zwischen zwei Scans fährt das Auto blind mit altem Lenkwinkel. Bei 0.8 m/s sind das 27 cm, bei 3 m/s ein Meter.</div>
+ <div><b>× speed_factor</b>Im Code wird der Lenkwinkel mit dem speed_factor multipliziert. Bei weitem Ziel (sf = 2 oder 3) lenkt das Auto doppelt oder dreifach so stark. Einschalten und auf der Geraden die Schlangenlinien beobachten.</div>
+</div>
+</div></section>
+
+<!-- ================= 3 Code ================= -->
+<section class="band" id="code"><div class="wrap">
+<h2>Im Code: <code>calculation.py</code> Zeile für Zeile</h2>
+<table class="stack">
+<thead><tr><th>Schritt</th><th>Methode</th><th>Was passiert</th><th>Parameter</th></tr></thead>
+<tbody>
+<tr><td data-l="Schritt">1 Scan</td><td data-l="Methode"><code>__process_lidar_data</code></td><td data-l="Was passiert">Nur Strahlen 0°–180° (vordere Hälfte eines 360°-Scans). NaN → Wert des Vorgängers, am Anfang DEFAULT_GAP. Werte unter CAR_WIDTH → CAR_WIDTH.</td><td data-l="Parameter">DEFAULT_GAP 0.8 m, CAR_WIDTH 0.21 m</td></tr>
+<tr><td data-l="Schritt">2 Sprung</td><td data-l="Methode"><code>__calculate_disparities</code></td><td data-l="Was passiert">|d[i+1] − d[i]| ≥ MINIMAL_DISPARITY_GAP und d[i] ≤ DISPARITY_DISTANCE → Index i ist eine Kante.</td><td data-l="Parameter">MINIMAL_DISPARITY_GAP 1.4 m, DISPARITY_DISTANCE 3.5 m</td></tr>
+<tr><td data-l="Schritt">3 Blase</td><td data-l="Methode"><code>__safety_bubble</code></td><td data-l="Was passiert">Um jede Kante i: α = 2·asin(w / 2d), n = α / Δφ Strahlen nach beiden Seiten auf 0.</td><td data-l="Parameter">CAR_WIDTH</td></tr>
+<tr><td data-l="Schritt">4 Lücke</td><td data-l="Methode"><code>__possible_gaps</code>, <code>__max_gap</code></td><td data-l="Was passiert">Zusammenhängende Strahlen &gt; 0 bilden eine Lücke. Gewählt: grösste mittlere Distanz. Ziel: Punkt mit grösster Distanz darin.</td><td data-l="Parameter"></td></tr>
+<tr><td data-l="Schritt">5 Ziel</td><td data-l="Methode"><code>__best_goal_point</code></td><td data-l="Was passiert">θ = Index · Δφ − 90°. speed_factor aus der Zieldistanz: &gt;10 m → 3.0, &gt;5 → 2.0, &gt;2 → 1.0, &gt;1 → 0.6, sonst 0.4. Rückgabe: (θ · speed_factor, speed_factor).</td><td data-l="Parameter">DISTANCE_10/5/2/1_METER</td></tr>
+</tbody></table>
+<div class="cols">
+ <div><h3>Formeln</h3>
+  <div class="eq">Sprung: |d<sub>i+1</sub> − d<sub>i</sub>| ≥ <em>1.4 m</em> &nbsp;und&nbsp; d<sub>i</sub> ≤ <em>3.5 m</em></div>
+  <div class="eq">Blase: α = 2 · asin( w / 2d ), &nbsp; n = ⌊ α / Δφ ⌋</div>
+  <div class="eq">w = 0.21 m, d = 1 m, Δφ = 0.8° → α = 12°, n = 15 je Seite</div>
+  <div class="eq">θ<sub>Ziel</sub> = i<sub>Ziel</sub> · Δφ − 90°</div>
+ </div>
+ <div><h3>Beim Nachbauen aufgefallen</h3>
+  <p><b>Blase nur am rechten Strahl.</b> Die Kante wird immer bei Index i gesetzt, mit d[i]. Ist i der ferne Punkt (Kante mit naher Seite links), fällt sie meist durch DISPARITY_DISTANCE heraus. Abhilfe: k = argmin(d[i], d[i+1]) verwenden. Welche Seite betroffen ist, hängt davon ab, in welche Richtung die Indizes des Lidars laufen; die Demo nimmt Index 0 = rechts an, passend zu θ = i · Δφ − 90°.</p>
+  <p><b>Nur Sprünge, kein nächster Punkt.</b> Das klassische Follow the Gap setzt die Blase um den nächsten Scan-Punkt. Hier gibt es nur Blasen an Sprüngen; eine flach getroffene Wand bekommt keine.</p>
+  <p><b>Lenkwinkel × speed_factor.</b> <code>calculate_steering</code> gibt θ · speed_factor als Lenkwinkel zurück. Der Node fährt mit konstant BASIC_SPEED 0.8 m/s und übergibt den Wert an <code>steering_mapping</code>; der Clip auf ±0.33 rad ist auskommentiert.</p>
+  <p><b>Keine Lücke.</b> Sind alle Strahlen 0, ruft <code>__max_gap</code> <code>max()</code> auf einer leeren Liste auf und wirft eine Exception.</p>
+ </div>
+</div>
+<p class="hint" style="margin-top:20px">Quelle: <a href="https://github.com/Autonomous-System-ZHAW/athena_follow_the_gap">Autonomous-System-ZHAW/athena_follow_the_gap</a>, <code>follow_the_gap/calculation.py</code> und <code>follow_the_gap.py</code>. Die Varianten „an näherer Seite“, „verkürzen“, „breiteste“, „Mitte“ und „+ Blase um nächsten Punkt“ sind nicht im Code, sondern zum Vergleich.</p>
+</div></section>
+
+<!-- ================= 4 Spickzettel ================= -->
+<section class="band alt" id="spick"><div class="wrap">
+<h2>Spickzettel: Was macht das Auto, woher kommt es</h2>
+<table class="stack">
+<thead><tr><th>Verhalten</th><th>Ursache</th><th>Was hilft</th></tr></thead>
+<tbody id="tb"></tbody>
+</table>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id),D2R=Math.PI/180,FONT='13px "Schibsted Grotesk",sans-serif',RMAX=12,DEFAULT_GAP=.8;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+// ---------- Colours (resolve light-dark() for canvas)
+const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+let PC={};
+function colors(){const g=v=>{probe.style.color=`var(${v})`;return getComputedStyle(probe).color};PC={ink:g('--ink'),mut:g('--mut'),line:g('--line'),pan:g('--pan'),bg:g('--bg'),acc:g('--acc'),acc2:g('--acc2'),ok:g('--ok'),amb:g('--amb')};}
+colors();
+const rgba=(c,a)=>c.replace('rgb(','rgba(').replace(')',`,${a})`);
+function cv(c){const r=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;if(!W||!H)return null;
+ if(c.width!==Math.round(W*r)||c.height!==Math.round(H*r)){c.width=Math.round(W*r);c.height=Math.round(H*r);}
+ const x=c.getContext('2d');x.setTransform(r,0,0,r,0,0);x.font=FONT;return {x,W,H};}
+const VIS=new Map(),io=new IntersectionObserver(es=>es.forEach(e=>VIS.set(e.target,e.isIntersecting)));
+const watch=el=>{VIS.set(el,true);io.observe(el);return el};
+const seen=el=>VIS.get(el)!==false;
+const btnRow=(id,items,fn)=>{$(id).innerHTML=items.map((p,i)=>`<button data-i="${i}">${p[0]}</button>`).join('');
+ $(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;[...$(id).children].forEach(c=>c.classList.toggle('on',c===b));fn(items[b.dataset.i],+b.dataset.i)};};
+const segRow=(id,key,fn)=>{$(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;[...$(id).children].forEach(c=>c.classList.toggle('on',c===b));fn(b.dataset[key])};};
+const segSet=(id,key,v)=>[...$(id).children].forEach(c=>c.classList.toggle('on',c.dataset[key]===v));
+const deg=a=>Math.round(a/D2R)+'°',side=a=>Math.abs(a)<.5*D2R?'geradeaus':deg(Math.abs(a))+(a>0?' links':' rechts');
+
+// ---------- Spickzettel
+const TIPS=[
+ ['Schneidet Linkskurven, streift die Innenecke','Kante mit naher Seite links wird nicht erkannt (Blase am Index i)','Blase an min(d[i], d[i+1]) setzen'],
+ ['Streift die Wand am Kurvenausgang','Wand unter flachem Winkel: Distanzen ändern sich stetig, kein Sprung, keine Blase','zusätzlich Blase um den nächsten Punkt'],
+ ['Fährt knapp an Ecken vorbei','Blase zu schmal: CAR_WIDTH ist nur die Fahrzeugbreite, ohne Reserve','CAR_WIDTH mit Sicherheitsabstand wählen oder Strahlen verkürzen statt nullen'],
+ ['Fährt nicht durch eine enge Lücke','Blasen beider Kanten überlappen, die Lücke verschwindet','CAR_WIDTH kleiner, Blase nur zur fernen Seite hin'],
+ ['Schlangenlinien auf der Geraden','Lenkwinkel × speed_factor: bei weitem Ziel bis Faktor 3','Lenkwinkel und Geschwindigkeit trennen, Lenkwinkel begrenzen'],
+ ['Ziel springt zwischen zwei Lücken hin und her','zwei Lücken mit fast gleicher Bewertung','Hysterese: aktuelle Lücke bevorzugen; Ziel glätten'],
+ ['Hütchen- oder Pfostenreihen werden ignoriert','Abstand zwischen Hütchen kleiner als MINIMAL_DISPARITY_GAP','MINIMAL_DISPARITY_GAP senken'],
+ ['Kanten weit weg bekommen keine Blase','DISPARITY_DISTANCE schneidet sie ab','ok, solange die Blase vor dem Erreichen der Kante kommt; bei hoher v erhöhen'],
+ ['Node stürzt in einer Sackgasse ab','alle Strahlen 0 → max() auf leerer Liste','Fallback: anhalten oder langsam in Richtung der grössten Distanz'],
+ ['Reagiert spät, pendelt','tiefe Scanrate: zwischen Scans fährt das Auto mit altem Befehl','Scanrate erhöhen, v senken'],
+ ['Lenkwinkel springt bei kleinen Änderungen','Ziel = einzelner weitester Punkt, sehr empfindlich','Ziel als Mitte der Lücke oder Mittel über mehrere Strahlen']];
+$('tb').innerHTML=TIPS.map(r=>`<tr>${r.map((c,i)=>`<td data-l="${['Verhalten','Ursache','Was hilft'][i]}">${c}</td>`).join('')}</tr>`).join('');
+
+// ================= Algorithm (calculation.py + variants) =================
+const DEF={w:.21,mdg:1.4,dd:3.5,inc:.8,bub:'athena',gap:'mean',tgt:'far',cl:false};
+const P={...DEF};
+const sfOf=d=>d>10?3:d>5?2:d>2?1:d>1?.6:.4;
+const nBeams=(w,d,inc)=>2*Math.asin(Math.min(1,w/(2*d)))/inc;
+function ftg(raw){
+ const N=raw.length,inc=P.inc*D2R;
+ const r=raw.slice();for(let i=0;i<N;i++){if(!isFinite(r[i]))r[i]=i?r[i-1]:DEFAULT_GAP;if(r[i]<P.w)r[i]=P.w;}
+ const disp=[],proc=r.slice(),zero=new Uint8Array(N),short=new Uint8Array(N);
+ for(let i=0;i<N-1;i++){const a=r[i],b=r[i+1];if(Math.abs(b-a)<P.mdg)continue;
+  if(P.bub==='athena'){if(a<=P.dd)disp.push([i,i]);}
+  else{const k=a<b?i:i+1;if(r[k]<=P.dd)disp.push([i,k]);}}
+ for(const [i,k] of disp){
+  if(P.bub==='ext'){const s=k===i?1:-1,n=Math.ceil(nBeams(P.w,r[k],inc));
+   for(let j=1;j<=n;j++){const m=k+s*j;if(m<0||m>=N)break;if(r[k]<proc[m]){proc[m]=r[k];short[m]=1;}}}
+  else{const d=proc[k];if(d<=0)continue;const n=Math.floor(nBeams(P.w,d,inc));
+   for(let j=Math.max(0,k-n);j<=Math.min(N-1,k+n);j++){proc[j]=0;zero[j]=1;}}}
+ if(P.cl){let k=0;for(let i=1;i<N;i++)if(r[i]<r[k])k=i;const n=Math.floor(nBeams(P.w,r[k],inc));for(let j=Math.max(0,k-n);j<=Math.min(N-1,k+n);j++){proc[j]=0;zero[j]=1;}}
+ const gaps=[];let s=-1;
+ for(let i=0;i<=N;i++){const z=i===N||proc[i]<=0;if(!z&&s<0)s=i;if(z&&s>=0){gaps.push([s,i-1]);s=-1;}}
+ let best=-1,bv=0;
+ gaps.forEach((g,gi)=>{let v;if(P.gap==='mean'){let sum=0;for(let i=g[0];i<=g[1];i++)sum+=proc[i];v=sum/(g[1]-g[0]+1);}else v=g[1]-g[0]+1;if(v>bv){bv=v;best=gi;}});
+ let t=-1;if(best>=0){const g=gaps[best];if(P.tgt==='far'){t=g[0];for(let i=g[0];i<=g[1];i++)if(proc[i]>proc[t])t=i;}else t=Math.round((g[0]+g[1])/2);}
+ const td=t>=0?proc[t]:0,sf=t>=0?sfOf(td):0,th=t>=0?(t*P.inc-90)*D2R:0;
+ return {N,r,proc,disp,zero,short,gaps,best,t,td,sf,th};
+}
+
+// ---------- geometry
+function cast(ox,oy,dx,dy,segs){let best=RMAX;
+ for(const s of segs){const ex=s[2]-s[0],ey=s[3]-s[1],den=dx*ey-dy*ex;if(Math.abs(den)<1e-12)continue;
+  const qx=s[0]-ox,qy=s[1]-oy,t=(qx*ey-qy*ex)/den,u=(qx*dy-qy*dx)/den;if(t>0&&t<best&&u>=0&&u<=1)best=t;}
+ return best;}
+const boxSegs=b=>{const x0=b.x-b.w/2,x1=b.x+b.w/2,y0=b.y-b.h/2,y1=b.y+b.h/2;return [[x0,y0,x1,y0],[x1,y0,x1,y1],[x1,y1,x0,y1],[x0,y1,x0,y0]]};
+const poly=(pts,closed)=>{const s=[];for(let i=0;i<pts.length-(closed?0:1);i++){const a=pts[i],b=pts[(i+1)%pts.length];s.push([a[0],a[1],b[0],b[1]]);}return s};
+function segDist(px,py,s){const ex=s[2]-s[0],ey=s[3]-s[1],l=ex*ex+ey*ey,u=l?clamp(((px-s[0])*ex+(py-s[1])*ey)/l,0,1):0,dx=s[0]+u*ex-px,dy=s[1]+u*ey-py;return Math.hypot(dx,dy);}
+
+// ================= Part 1: single scan =================
+const cone=(x,y)=>({x,y,w:.14,h:.14});
+const SCN=[
+ ['Ecke',()=>({walls:[...poly([[0.4,-0.9],[0.4,1.8],[3.6,1.8]]),...poly([[-3,-0.9],[-3,4],[3.6,5.6],[3.6,1.8]])],boxes:[]})],
+ ['Kurve links',()=>({walls:[...poly([[1.3,-0.9],[1.3,4.4],[-4.5,4.4]]),...poly([[-1.1,-0.9],[-1.1,2.1],[-4.5,2.1]])],boxes:[]})],
+ ['Hindernis',()=>({walls:[...poly([[-1.5,-0.9],[-1.5,6.5]]),...poly([[1.5,-0.9],[1.5,6.5]])],boxes:[{x:.3,y:2.6,w:.5,h:.5}]})],
+ ['Zwei Lücken',()=>({walls:[...poly([[-4,-0.9],[-4,6.2],[4,6.2],[4,-0.9]]),[-4,2.6,-1.6,2.6],[-0.8,2.6,0.6,2.6],[1.7,2.6,4,2.6]],boxes:[{x:1.2,y:4.4,w:.8,h:.4}]})],
+ ['Hütchen',()=>({walls:poly([[-4,-0.9],[-4,6.2],[4,6.2],[4,-0.9]]),boxes:[cone(-.75,.8),cone(-.75,1.8),cone(-.7,2.8),cone(-.4,3.7),cone(.2,4.4),cone(1,4.9),cone(.75,.8),cone(.75,1.8),cone(1.1,2.6),cone(1.7,3.2),cone(2.4,3.6)]})]];
+const S={step:5,walls:[],boxes:[],drag:null,dirty:true,res:null,raw:null,clr:0,view:null};
+function loadScene(i){const s=SCN[i][1]();S.walls=s.walls;S.boxes=s.boxes;S.dirty=true;}
+btnRow('fPre',SCN.map(s=>[s[0]]),(p,i)=>loadScene(i));$('fPre').children[0].classList.add('on');loadScene(0);
+
+function compute(){
+ const N=Math.floor(180/P.inc+1e-9)+1,segs=[...S.walls,...S.boxes.flatMap(boxSegs)],raw=new Array(N);
+ for(let i=0;i<N;i++){const th=(-90+i*P.inc)*D2R;raw[i]=cast(0,0,-Math.sin(th),Math.cos(th),segs);}
+ S.raw=raw;S.res=ftg(raw);const R=S.res;
+ // clearance of the target ray
+ let c=Infinity;if(R.t>=0){const dx=-Math.sin(R.th),dy=Math.cos(R.th);
+  raw.forEach((d,i)=>{if(d>=RMAX)return;const th=(-90+i*P.inc)*D2R,px=-Math.sin(th)*d,py=Math.cos(th)*d,a=px*dx+py*dy;if(a>0&&a<R.td-.5)c=Math.min(c,Math.abs(px*dy-py*dx));});}
+ S.clr=c;fillRes();S.dirty=false;}
+
+const STEPS={
+ 1:['Scan einlesen','__process_lidar_data','Nur der vordere Halbkreis. Fehlende Werte übernehmen den Nachbarwert, Werte unter CAR_WIDTH werden auf CAR_WIDTH angehoben.'],
+ 2:['Sprünge finden','__calculate_disparities','Unterscheiden sich zwei Nachbarstrahlen um mehr als MINIMAL_DISPARITY_GAP, ist dort eine Kante. Nur Kanten näher als DISPARITY_DISTANCE zählen.'],
+ 3:['Sicherheitsblase','__safety_bubble',''],
+ 4:['Lücken bilden','__possible_gaps, __max_gap',''],
+ 5:['Ziel und Lenkwinkel','__best_goal_point','']};
+function info(){const s=STEPS[S.step];let t=s[2];
+ if(S.step===3)t=P.bub==='athena'?'Um jeden Sprung bei Index i werden alle Strahlen im Winkel α = 2·asin(w / 2d) nach beiden Seiten auf 0 gesetzt, mit d = Distanz von Strahl i.':P.bub==='near'?'Wie athena, aber die Blase sitzt am näheren der beiden Strahlen und nutzt dessen Distanz.':'Die Strahlen hinter der Kante (auf der fernen Seite) werden über den Winkel α auf die Distanz der Kante verkürzt. Nichts wird 0.';
+ if(S.step===3&&P.cl)t+=' Zusätzlich: Blase um den nächsten Scan-Punkt.';
+ if(S.step===4)t='Zusammenhängende Strahlen > 0 bilden eine Lücke. Gewählt wird '+(P.gap==='mean'?'die mit der grössten mittleren Distanz.':'die mit den meisten Strahlen.');
+ if(S.step===5)t=(P.tgt==='far'?'Ziel ist der weiteste Punkt der Lücke.':'Ziel ist der mittlere Strahl der Lücke.')+' Lenkwinkel = Zielwinkel. Die Zieldistanz gibt den speed_factor, mit dem calculation.py den Lenkwinkel multipliziert.';
+ $('fInfo').innerHTML=`<p><b>${S.step} · ${s[0]}</b> &nbsp;<code>${s[1]}</code></p><p>${t}</p>`;}
+segRow('fStep','s',v=>{S.step=+v;info()});
+
+function fillRes(){const R=S.res;
+ $('rD').textContent=R.disp.length;
+ const nz=R.zero.reduce((a,b)=>a+b,0),ns=R.short.reduce((a,b)=>a+b,0);
+ $('rZl').textContent=P.bub==='ext'?'Strahlen verkürzt':'Strahlen auf 0';$('rZ').textContent=(P.bub==='ext'?ns:nz)+' / '+R.N;
+ $('rG').textContent=R.gaps.length;
+ if(R.t<0){$('rT').textContent='keine Lücke';$('rS').textContent='Exception';$('rC').textContent='–';$('rT').style.color=$('rS').style.color='var(--acc)';return;}
+ $('rT').style.color=$('rS').style.color='';
+ $('rT').textContent=side(R.th)+' · '+R.td.toFixed(1)+' m';
+ $('rS').textContent=deg(R.th)+' × '+R.sf+' = '+deg(R.th*R.sf);
+ $('rC').textContent=isFinite(S.clr)?S.clr.toFixed(2)+' m':'frei';$('rC').style.color=S.clr<P.w/2?'var(--acc)':'';}
+
+// sliders
+const SL=[['pw','w',v=>v.toFixed(2)+' m'],['pm','mdg',v=>v.toFixed(2)+' m'],['pd','dd',v=>v.toFixed(1)+' m'],['pi','inc',v=>v.toFixed(2)+'° ('+(Math.floor(180/v+1e-9)+1)+' Strahlen)']];
+function pui(){SL.forEach(([id,k,f])=>{P[k]=+$(id).value;$(id+'o').textContent=f(P[k])});S.dirty=true;}
+SL.forEach(([id])=>$(id).addEventListener('input',pui));pui();
+segRow('vBub','v',v=>{P.bub=v;S.dirty=true;info()});segRow('vGap','v',v=>{P.gap=v;S.dirty=true;info()});segRow('vTgt','v',v=>{P.tgt=v;S.dirty=true;info()});
+$('vCl').onclick=()=>{P.cl=!P.cl;$('vCl').classList.toggle('on',P.cl);S.dirty=true};
+$('fDef').onclick=()=>{$('vCl').classList.remove('on');$('pw').value=DEF.w;$('pm').value=DEF.mdg;$('pd').value=DEF.dd;$('pi').value=DEF.inc;Object.assign(P,DEF);segSet('vBub','v','athena');segSet('vGap','v','mean');segSet('vTgt','v','far');pui();info();};
+info();
+
+// drawing
+const beamXY=(i,d)=>{const th=(-90+i*P.inc)*D2R;return [-Math.sin(th)*d,Math.cos(th)*d]};
+function drawScene(){
+ const c=cv($('fgS'));if(!c)return;const {x,W,H}=c;x.clearRect(0,0,W,H);
+ const sc=Math.min(W/8.6,(H-40)/7.3),ob=Math.max(14,(H-40-7.3*sc)/2+14),SX=v=>W/2+v*sc,SY=v=>H-ob-(v+.9)*sc;S.view={sc,W,H,ob};
+ const R=S.res,st=S.step,N=R.N;
+ // free-space polygon from raw scan
+ x.fillStyle=rgba(PC.mut,.07);x.beginPath();x.moveTo(SX(0),SY(0));for(let i=0;i<N;i++){const p=beamXY(i,Math.min(S.raw[i],8));x.lineTo(SX(p[0]),SY(p[1]));}x.closePath();x.fill();
+ // gaps
+ if(st>=4)R.gaps.forEach((g,gi)=>{x.fillStyle=gi===R.best?rgba(PC.ok,.22):rgba(PC.mut,.1);x.beginPath();x.moveTo(SX(0),SY(0));
+  for(let i=g[0];i<=g[1];i++){const p=beamXY(i,Math.min(R.proc[i],8));x.lineTo(SX(p[0]),SY(p[1]));}x.closePath();x.fill();});
+ // walls + boxes
+ x.strokeStyle=PC.ink;x.lineWidth=2;x.beginPath();S.walls.forEach(s=>{x.moveTo(SX(s[0]),SY(s[1]));x.lineTo(SX(s[2]),SY(s[3]))});x.stroke();
+ S.boxes.forEach(b=>{x.fillStyle=b===S.drag?.b?PC.acc2:PC.ink;x.fillRect(SX(b.x-b.w/2),SY(b.y+b.h/2),b.w*sc,b.h*sc);});
+ // zeroed beams
+ if(st>=3){x.setLineDash([3,4]);x.strokeStyle=rgba(PC.acc,.5);x.lineWidth=1;x.beginPath();
+  for(let i=0;i<N;i++)if(R.zero[i]){const p=beamXY(i,Math.min(R.r[i],8));x.moveTo(SX(0),SY(0));x.lineTo(SX(p[0]),SY(p[1]));}x.stroke();x.setLineDash([]);}
+ // scan points
+ const dot=Math.max(1.6,Math.min(3,sc*.025));
+ for(let i=0;i<N;i++){if(S.raw[i]>=RMAX)continue;const p=beamXY(i,S.raw[i]);
+  if(st>=3&&R.zero[i]){x.strokeStyle=PC.acc;x.lineWidth=1.3;x.beginPath();x.arc(SX(p[0]),SY(p[1]),dot+1,0,7);x.stroke();}
+  else{x.fillStyle=PC.mut;x.beginPath();x.arc(SX(p[0]),SY(p[1]),dot*.8,0,7);x.fill();}}
+ if(st>=3)for(let i=0;i<N;i++)if(R.short[i]){const p=beamXY(i,R.proc[i]);x.fillStyle=PC.amb;x.beginPath();x.arc(SX(p[0]),SY(p[1]),dot,0,7);x.fill();}
+ // disparities
+ if(st>=2){x.strokeStyle=PC.acc2;x.lineWidth=3;R.disp.forEach(([i,k])=>{const a=beamXY(i,Math.min(R.r[i],8)),b=beamXY(i+1,Math.min(R.r[i+1],8));x.beginPath();x.moveTo(SX(a[0]),SY(a[1]));x.lineTo(SX(b[0]),SY(b[1]));x.stroke();
+  const m=beamXY(k,R.r[k]);x.fillStyle=PC.acc2;x.beginPath();x.arc(SX(m[0]),SY(m[1]),4,0,7);x.fill();});x.lineWidth=1;}
+ // target
+ if(st>=5&&R.t>=0){const p=beamXY(R.t,Math.min(R.td,8));x.strokeStyle=PC.ok;x.lineWidth=2.5;x.beginPath();x.moveTo(SX(0),SY(0));x.lineTo(SX(p[0]),SY(p[1]));x.stroke();
+  x.lineWidth=2;x.beginPath();x.arc(SX(p[0]),SY(p[1]),7,0,7);x.stroke();x.lineWidth=1;
+  x.fillStyle=PC.ok;x.font='600 13px "Schibsted Grotesk",sans-serif';const lb='Ziel '+side(R.th),lw=x.measureText(lb).width;let lx=p[0]<0?SX(p[0])-12-lw:SX(p[0])+12;if(lx<6)lx=SX(p[0])+12;if(lx+lw>W-6)lx=SX(p[0])-12-lw;x.fillText(lb,lx,SY(p[1])+18);x.font=FONT;}
+ // car (athena: 0.21 × ~0.4 m, lidar at front)
+ x.fillStyle=PC.ink;x.fillRect(SX(-.11),SY(.02),.22*sc,.44*sc);x.fillStyle=PC.acc;x.beginPath();x.arc(SX(0),SY(0),Math.max(3,.05*sc),0,7);x.fill();
+ // scale bar
+ x.fillStyle=PC.mut;x.fillRect(W-14-sc,H-18,sc,2);x.fillText('1 m',W-14-sc/2-10,H-24);
+}
+function drawPlot(){
+ const c=cv($('fgP'));if(!c)return;const {x,W,H}=c;x.clearRect(0,0,W,H);
+ const R=S.res,st=S.step,N=R.N,L=40,top=24,bot=22,fin=S.raw.filter(v=>v<RMAX),ym=Math.min(RMAX,Math.max(4,Math.ceil(Math.max(0,...fin)+1)));
+ const X=i=>L+(1-i/(N-1))*(W-L-14),Y=d=>top+(1-Math.min(d,ym)/ym)*(H-top-bot),bw=Math.max(1,(W-L-14)/(N-1));
+ x.fillStyle=PC.mut;x.fillText('Distanz je Strahl · links ← → rechts'+(st>=3?' · Linie: nach der Blase':''),L,15);
+ for(let d=0;d<=ym;d+=ym>8?4:2){x.fillStyle=rgba(PC.mut,.18);x.fillRect(L,Y(d),W-L-14,1);x.fillStyle=PC.mut;x.fillText(d+' m',4,Y(d)+4);}
+ [-90,-45,0,45,90].forEach(a=>{const i=(a+90)/P.inc;x.fillStyle=PC.mut;x.textAlign='center';x.fillText((a>0?'+':'')+a+'°',X(i),H-6);x.textAlign='left';});
+ if(st>=4)R.gaps.forEach((g,gi)=>{x.fillStyle=gi===R.best?rgba(PC.ok,.22):rgba(PC.mut,.1);x.fillRect(X(g[1])-bw/2,top,X(g[0])-X(g[1])+bw,H-top-bot);});
+ if(st>=2){x.setLineDash([5,4]);x.strokeStyle=PC.acc2;x.beginPath();x.moveTo(L,Y(P.dd));x.lineTo(W-14,Y(P.dd));x.stroke();x.setLineDash([]);x.fillStyle=PC.acc2;x.textAlign='right';x.fillText('DISPARITY_DISTANCE',W-16,Y(P.dd)-4);x.textAlign='left';}
+ for(let i=0;i<N;i++){x.fillStyle=st>=3&&R.zero[i]?PC.acc:PC.mut;x.fillRect(X(i)-1,Y(S.raw[i])-1,2,2);}
+ if(st>=3){x.strokeStyle=PC.ink;x.lineWidth=1.3;x.beginPath();for(let i=0;i<N;i++)x[i?'lineTo':'moveTo'](X(i),Y(R.proc[i]));x.stroke();x.lineWidth=1;
+  for(let i=0;i<N;i++)if(R.short[i]){x.fillStyle=PC.amb;x.fillRect(X(i)-1.5,Y(R.proc[i])-1.5,3,3);}}
+ if(st>=2){x.strokeStyle=PC.acc2;x.lineWidth=2;R.disp.forEach(([i])=>{const xm=(X(i)+X(i+1))/2;x.beginPath();x.moveTo(xm,Y(R.r[i]));x.lineTo(xm,Y(R.r[i+1]));x.stroke();});x.lineWidth=1;}
+ if(st>=5&&R.t>=0){x.strokeStyle=PC.ok;x.lineWidth=2;x.beginPath();x.moveTo(X(R.t),top);x.lineTo(X(R.t),H-bot);x.stroke();x.beginPath();x.arc(X(R.t),Y(R.td),5,0,7);x.stroke();x.lineWidth=1;}
+}
+// drag boxes
+const cvS=$('fgS');
+function toWorld(e){const r=cvS.getBoundingClientRect(),v=S.view;if(!v)return null;const px=e.clientX-r.left,py=e.clientY-r.top;return [(px-v.W/2)/v.sc,(v.H-v.ob-py)/v.sc-.9];}
+const hit=p=>S.boxes.find(b=>Math.abs(p[0]-b.x)<b.w/2+.12&&Math.abs(p[1]-b.y)<b.h/2+.12);
+cvS.addEventListener('pointerdown',e=>{const p=toWorld(e);if(!p)return;const b=hit(p);if(!b)return;S.drag={b,dx:b.x-p[0],dy:b.y-p[1]};cvS.setPointerCapture(e.pointerId);cvS.style.cursor='grabbing';});
+cvS.addEventListener('pointermove',e=>{const p=toWorld(e);if(!p)return;
+ if(S.drag){S.drag.b.x=clamp(p[0]+S.drag.dx,-4,4);S.drag.b.y=clamp(p[1]+S.drag.dy,.3,6.3);S.dirty=true;}
+ else cvS.style.cursor=hit(p)?'grab':'default';});
+const drop=()=>{S.drag=null;cvS.style.cursor='default';};cvS.addEventListener('pointerup',drop);cvS.addEventListener('pointercancel',drop);
+
+// ================= Part 2: closed-loop simulation =================
+// track from straights and arcs: ['s',len] or ['a',radius,deg] (+ = left)
+function turtle(parts,w){const c=[];let x=0,y=0,h=0;const ds=.15;
+ for(const p of parts){if(p[0]==='s'){const n=Math.round(p[1]/ds);for(let k=0;k<n;k++){c.push([x,y,w]);x+=Math.cos(h)*p[1]/n;y+=Math.sin(h)*p[1]/n;}}
+  else{const r=p[1],a=p[2]*D2R,n=Math.max(2,Math.round(r*Math.abs(a)/ds)),sg=Math.sign(a),cx=x-Math.sin(h)*r*sg,cy=y+Math.cos(h)*r*sg;
+   for(let k=0;k<n;k++){c.push([x,y,w]);h+=a/n;x=cx+Math.sin(h)*r*sg;y=cy-Math.cos(h)*r*sg;}}}
+ return c;}
+function makeTrack(c,obs=[],rev){
+ if(rev){c=c.slice().reverse();obs=obs.map(o=>[1-o[0],-o[1],o[2]]);}
+ const n=c.length,L=[],Rr=[];
+ c.forEach((p,i)=>{const a=c[(i-1+n)%n],b=c[(i+1)%n],tx=b[0]-a[0],ty=b[1]-a[1],l=Math.hypot(tx,ty),nx=-ty/l,ny=tx/l,h=p[2]/2;L.push([p[0]+nx*h,p[1]+ny*h]);Rr.push([p[0]-nx*h,p[1]-ny*h]);});
+ const boxes=obs.map(([f,lat,s])=>{const i=Math.round(f*n)%n,a=c[(i-1+n)%n],b=c[(i+1)%n],tx=b[0]-a[0],ty=b[1]-a[1],l=Math.hypot(tx,ty);return {x:c[i][0]-ty/l*lat,y:c[i][1]+tx/l*lat,w:s,h:s}});
+ const segs=[...poly(L,true),...poly(Rr,true),...boxes.flatMap(boxSegs)];
+ let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;[...L,...Rr].forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1])});
+ return {c,L,R:Rr,boxes,segs,bb:[x0,y0,x1,y1]};}
+const CH=[['s',2],['a',2,30],['a',2,-60],['a',2,30],['s',2]],chx=2*2*Math.sin(30*D2R)*2+4;
+const TRK=[
+ ['Oval',r=>makeTrack(turtle([['s',6],['a',2.5,180],['s',6],['a',2.5,180]],1.6),[],r)],
+ ['Schikane',r=>makeTrack(turtle([...CH,['a',2.5,180],['s',chx],['a',2.5,180]],1.5),[],r)],
+ ['Haarnadel',r=>makeTrack(turtle([['s',8],['a',2.5,180],['s',4],['a',1.2,-180],['s',4],['a',1.6,180],['s',8],['a',5.3,180]],1.5),[],r)],
+ ['Hindernisse',r=>makeTrack(turtle([['s',7],['a',3,180],['s',7],['a',3,180]],2),[[.12,.45,.35],[.3,-.5,.35],[.55,.4,.4],[.78,-.4,.35],[.9,.5,.3]],r)]];
+const SIM={trk:null,ti:0,rev:false,run:true,trail:true,vm:'c',sfSteer:false};
+function simReset(full){const T=SIM.trk,n=T.c.length;let i=full?0:(SIM.idx+1)%n;
+ for(let k=0;k<n&&T.segs.some(sg=>segDist(T.c[i][0],T.c[i][1],sg)<.35);k++)i=(i+1)%n;
+ const a=T.c[i],b=T.c[(i+2)%n];
+ Object.assign(SIM,{x:a[0],y:a[1],psi:Math.atan2(b[1]-a[1],b[0]-a[0]),v:0,delta:0,dcmd:0,vcmd:0,idx:i,tc:1,stuck:0,res:null,raw:null});
+ if(full)Object.assign(SIM,{laps:0,lapT:0,last:null,best:null,coll:0,stl:0,half:false,tr:[],hist:[],t:0,flash:0});}
+function loadTrack(i){SIM.ti=i;SIM.trk=TRK[i][1](SIM.rev);simReset(true);}
+btnRow('sTrk',TRK.map(t=>[t[0]]),(p,i)=>loadTrack(i));$('sTrk').children[0].classList.add('on');loadTrack(0);
+$('sRun').onclick=()=>{SIM.run=!SIM.run;$('sRun').textContent=SIM.run?'Pause':'Weiter';$('sRun').classList.toggle('on',SIM.run)};
+$('sRst').onclick=()=>simReset(true);
+$('sTr').onclick=()=>{SIM.trail=!SIM.trail;$('sTr').classList.toggle('on',SIM.trail)};
+$('sSF').onclick=()=>{SIM.sfSteer=!SIM.sfSteer;$('sSF').classList.toggle('on',SIM.sfSteer)};
+segRow('sV','v',v=>SIM.vm=v);
+segRow('sDir','v',v=>{SIM.rev=v==='r';loadTrack(SIM.ti)});
+const SSL=[['sv',v=>v.toFixed(1)+' m/s'],['sk',v=>v.toFixed(2)],['sh',v=>v+' Hz'],['st',v=>v+'×']];
+const sui=()=>SSL.forEach(([id,f])=>$(id+'o').textContent=f(+$(id).value));SSL.forEach(([id])=>$(id).addEventListener('input',sui));sui();
+
+const WB=.26,DMAX=.33,RCAR=.13;
+function simScan(){const N=Math.floor(180/P.inc+1e-9)+1,raw=new Array(N),lx=SIM.x+Math.cos(SIM.psi)*.1,ly=SIM.y+Math.sin(SIM.psi)*.1;
+ for(let i=0;i<N;i++){const a=SIM.psi+(-90+i*P.inc)*D2R;raw[i]=cast(lx,ly,Math.cos(a),Math.sin(a),SIM.trk.segs);}
+ SIM.raw=raw;SIM.lx=lx;SIM.ly=ly;const R=ftg(raw);SIM.res=R;
+ if(R.t<0){SIM.dcmd=0;SIM.vcmd=0;return;}
+ SIM.dcmd=clamp(+$('sk').value*R.th*(SIM.sfSteer?R.sf:1),-DMAX,DMAX);
+ SIM.vcmd=SIM.vm==='c'?+$('sv').value:R.sf;}
+function nearestIdx(){const c=SIM.trk.c,n=c.length;let bi=SIM.idx,bd=Infinity;
+ for(let k=-12;k<=12;k++){const i=(SIM.idx+k+n)%n,d=(c[i][0]-SIM.x)**2+(c[i][1]-SIM.y)**2;if(d<bd){bd=d;bi=i;}}return bi;}
+function simStep(dt){
+ const h=1/240,hz=+$('sh').value;let left=dt;
+ while(left>1e-9){const s=Math.min(h,left);left-=s;SIM.t+=s;SIM.lapT+=s;SIM.tc+=s;
+  if(SIM.tc>=1/hz){SIM.tc=0;simScan();}
+  const dv=SIM.vcmd-SIM.v;SIM.v+=clamp(dv,-6*s,3*s);
+  SIM.delta+=clamp(SIM.dcmd-SIM.delta,-5*s,5*s);
+  SIM.x+=SIM.v*Math.cos(SIM.psi)*s;SIM.y+=SIM.v*Math.sin(SIM.psi)*s;SIM.psi+=SIM.v/WB*Math.tan(SIM.delta)*s;
+  // progress / laps
+  const n=SIM.trk.c.length,ni=nearestIdx();
+  if(ni>n*.45&&ni<n*.55)SIM.half=true;
+  if(SIM.half&&SIM.idx>n*.9&&ni<n*.1){SIM.laps++;SIM.last=SIM.lapT;SIM.best=SIM.best==null?SIM.lapT:Math.min(SIM.best,SIM.lapT);SIM.lapT=0;SIM.half=false;}
+  SIM.idx=ni;
+  // collision
+  if(SIM.trk.segs.some(sg=>segDist(SIM.x,SIM.y,sg)<RCAR)){SIM.coll++;SIM.flash=.6;SIM.fx=SIM.x;SIM.fy=SIM.y;simReset(false);SIM.tr.push(null);return;}
+  if(SIM.res&&SIM.res.t<0&&SIM.v<.05){SIM.stuck+=s;if(SIM.stuck>1.5){SIM.stl++;simReset(false);SIM.tr.push(null);return;}}else SIM.stuck=0;}
+ if(SIM.trail){SIM.tr.push([SIM.x,SIM.y]);if(SIM.tr.length>1500)SIM.tr.shift();}
+ SIM.hist.push([SIM.t,SIM.delta,SIM.v]);while(SIM.hist.length&&SIM.t-SIM.hist[0][0]>10)SIM.hist.shift();}
+const ft=t=>t==null?'–':t.toFixed(1)+' s';
+function simRes(){$('sL').textContent=SIM.laps;$('sLt').textContent=ft(SIM.last);$('sB').textContent=ft(SIM.best);$('sC').textContent=SIM.coll;$('sC').style.color=SIM.coll?'var(--acc)':'';$('sS').textContent=SIM.stl;$('sVn').textContent=SIM.v.toFixed(2)+' m/s';}
+function drawSim(){
+ const c=cv($('sim'));if(!c)return;const {x,W,H}=c,T=SIM.trk,[x0,y0,x1,y1]=T.bb,m=.4;
+ const sc=Math.min((W-20)/(x1-x0+2*m),(H-40)/(y1-y0+2*m)),ox=(W-(x1-x0)*sc)/2,oy=26+(H-26-(y1-y0)*sc)/2,SX=v=>ox+(v-x0)*sc,SY=v=>oy+(y1-v)*sc;
+ x.clearRect(0,0,W,H);
+ // road
+ x.fillStyle=rgba(PC.mut,.08);x.beginPath();T.L.forEach((p,i)=>x[i?'lineTo':'moveTo'](SX(p[0]),SY(p[1])));x.closePath();T.R.slice().reverse().forEach((p,i)=>x[i?'lineTo':'moveTo'](SX(p[0]),SY(p[1])));x.closePath();x.fill('evenodd');
+ x.strokeStyle=PC.ink;x.lineWidth=2;[T.L,T.R].forEach(l=>{x.beginPath();l.forEach((p,i)=>x[i?'lineTo':'moveTo'](SX(p[0]),SY(p[1])));x.closePath();x.stroke();});
+ x.fillStyle=PC.ink;T.boxes.forEach(b=>x.fillRect(SX(b.x-b.w/2),SY(b.y+b.h/2),b.w*sc,b.h*sc));
+ // start line
+ {const i=0,a=T.L[i],b=T.R[i];x.strokeStyle=PC.mut;x.setLineDash([4,3]);x.lineWidth=1.5;x.beginPath();x.moveTo(SX(a[0]),SY(a[1]));x.lineTo(SX(b[0]),SY(b[1]));x.stroke();x.setLineDash([]);}
+ // trail
+ if(SIM.trail){x.strokeStyle=rgba(PC.acc2,.5);x.lineWidth=1.3;x.beginPath();let pen=false;SIM.tr.forEach(p=>{if(!p){pen=false;return;}x[pen?'lineTo':'moveTo'](SX(p[0]),SY(p[1]));pen=true;});x.stroke();}
+ // scan
+ const R=SIM.res;if(R&&SIM.raw){const N=R.N;
+  for(let i=0;i<N;i++){if(SIM.raw[i]>=RMAX)continue;const a=SIM.psi+(-90+i*P.inc)*D2R,d=SIM.raw[i];x.fillStyle=R.zero[i]?PC.acc:rgba(PC.mut,.7);x.fillRect(SX(SIM.lx+Math.cos(a)*d)-1,SY(SIM.ly+Math.sin(a)*d)-1,2,2);}
+  if(R.t>=0){const a=SIM.psi+R.th,d=Math.min(R.td,6);x.strokeStyle=PC.ok;x.lineWidth=2;x.beginPath();x.moveTo(SX(SIM.lx),SY(SIM.ly));x.lineTo(SX(SIM.lx+Math.cos(a)*d),SY(SIM.ly+Math.sin(a)*d));x.stroke();}}
+ // car
+ x.save();x.translate(SX(SIM.x),SY(SIM.y));x.rotate(-SIM.psi);const cl=.4*sc,cw=.22*sc;x.fillStyle=PC.ink;x.fillRect(-cl*.35,-cw/2,cl,cw);x.fillStyle=PC.acc;x.fillRect(cl*.55,-cw/2,cl*.1,cw);x.restore();
+ if(SIM.flash>0){x.strokeStyle=rgba(PC.acc,SIM.flash/.6);x.lineWidth=3;x.beginPath();x.arc(SX(SIM.fx),SY(SIM.fy),14+20*(1-SIM.flash/.6),0,7);x.stroke();x.lineWidth=1;}
+ x.fillStyle=PC.mut;x.fillRect(W-14-sc,H-14,sc,2);x.fillText('1 m',W-14-sc/2-10,H-20);
+}
+function drawSimP(){
+ const c=cv($('simP'));if(!c)return;const {x,W,H}=c;x.clearRect(0,0,W,H);
+ const L=40,top=22,bot=12,X=t=>L+(1-(SIM.t-t)/10)*(W-L-14),Yd=d=>top+(1-(d+DMAX)/(2*DMAX))*(H-top-bot),Yv=v=>top+(1-v/3.2)*(H-top-bot);
+ x.fillStyle=PC.mut;x.fillText('letzte 10 s · ',L,14);x.fillStyle=PC.ink;x.fillText('Lenkwinkel δ (±19°)',L+72,14);x.fillStyle=PC.acc2;x.fillText('Geschwindigkeit (0–3 m/s)',L+212,14);
+ x.fillStyle=rgba(PC.mut,.25);x.fillRect(L,Yd(0),W-L-14,1);x.fillStyle=PC.mut;x.fillText('0°',8,Yd(0)+4);
+ const line=(f,col)=>{x.strokeStyle=col;x.lineWidth=1.5;x.beginPath();SIM.hist.forEach((h,i)=>x[i?'lineTo':'moveTo'](X(h[0]),f(h)));x.stroke();};
+ line(h=>Yv(h[2]),PC.acc2);line(h=>Yd(h[1]),PC.ink);x.lineWidth=1;
+}
+
+// ---------- Loop
+[$('fgS'),$('sim')].forEach(watch);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',colors);
+let last=performance.now();
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;
+ if(seen($('fgS'))){if(S.dirty)compute();drawScene();drawPlot();}
+ if(seen($('sim'))){if(SIM.run)simStep(dt*+$('st').value);SIM.flash=Math.max(0,SIM.flash-dt);drawSim();drawSimP();simRes();}
+ requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
