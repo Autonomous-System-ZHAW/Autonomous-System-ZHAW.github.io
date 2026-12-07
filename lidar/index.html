@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lidar verstehen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sachlich, Laborblatt, ruhig
+   IDEA: ein Messplatz für Lidars: erst ein Puls, dann Scanmuster, dann Kanäle, Punktwolke, Echos
+   COLOUR and TYPE: Stein, Schwarz, Ziegelrot (Laser / Signal), Blau (zweiter Sensor / Hintergrund); Schibsted Grotesk
+   LAYOUT: wie stiffness-and-damping: Prüfstand + Regler pro Kapitel, Spickzettel am Schluss */
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--pan:light-dark(#fff,#211f1c);--ink:light-dark(#141210,#ece9e4);--mut:light-dark(#5d5850,#a49e95);--line:light-dark(#cfcac2,#3a3632);--acc:#c8371e;--acc2:light-dark(#1d5f8a,#6fb0dc)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2{line-height:1.05;text-wrap:balance;margin:0 0 .4em}h1{font-size:clamp(32px,5vw,48px)}h2{font-size:clamp(24px,3vw,32px)}h3{font-size:19px;margin:0 0 .3em}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}.alt{background:var(--pan)}
+p{max-width:70ch}code{overflow-wrap:anywhere;font-size:.92em}pre,.scroll{overflow-x:auto}a{color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.lead{color:var(--mut);font-size:17px;margin:0 0 24px}
+.nav{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin:0 0 22px}.nav a{color:var(--mut)}
+.rig{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;margin-top:20px}
+.stage{background:var(--pan);border:1px solid var(--line);display:grid;grid-template-rows:minmax(280px,1fr) auto}
+.alt .stage,.alt .ctl{background:var(--bg)}
+.cvb,.v3{position:relative}.cvb canvas,.v3 canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block}
+.tag{position:absolute;left:12px;top:10px;right:12px;font-size:13px;color:var(--mut);pointer-events:none}.tag b{color:var(--ink)}
+.plots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));border-top:1px solid var(--line)}
+.plot{position:relative;height:160px}.plot+.plot{border-left:1px solid var(--line)}.plot canvas{position:absolute;inset:0;width:100%;height:100%}
+.ctl{background:var(--pan);border:1px solid var(--line);padding:18px;display:flex;flex-direction:column;gap:12px}
+.ctl h3{font-size:15px;margin:4px 0 -4px}
+.row label{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:500}
+.row output{font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{width:100%;height:32px;accent-color:var(--acc)}
+.hint{font-size:13px;color:var(--mut);margin:0}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;font-size:14px;min-height:44px;padding:0 14px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button:hover,button.on{background:var(--ink);color:var(--pan)}.alt button:hover,.alt button.on{color:var(--bg)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.seg{display:flex}.seg button{flex:1;padding:0 8px}.seg button+button{border-left:0}
+.res{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}.res.r2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.res div{background:var(--pan);padding:8px 10px}.alt .res div{background:var(--bg)}.res small{display:block;font-size:13px;color:var(--mut)}.res b{font-size:19px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.info{font-size:14px}.info p{margin:0 0 6px}.info dl{display:grid;grid-template-columns:7em minmax(0,1fr);gap:4px 10px;margin:8px 0 0}.info dt{color:var(--mut)}.info dd{margin:0}
+.ex{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;margin:18px 0 0}
+.ex div{border-top:2px solid var(--ink);padding-top:10px;font-size:15px}.ex b{display:block}
+.mini{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.mini th,.mini td{padding:5px 4px;border-bottom:1px solid var(--line);text-align:right}.mini th:first-child,.mini td:first-child{text-align:left}
+.eq{background:var(--bg);border:1px solid var(--line);padding:14px 18px;font-size:17px;overflow-x:auto;white-space:nowrap;margin:0 0 10px}
+.eq em{font-style:normal;color:var(--acc);font-weight:700}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:24px 40px;margin-top:24px}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:700;border-bottom:2px solid var(--ink)}
+@media(max-width:860px){.rig{grid-template-columns:minmax(0,1fr)}.plot+.plot{border-left:0;border-top:1px solid var(--line)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+</head>
+<body>
+
+<!-- ================= 1 Messprinzip ================= -->
+<section class="band"><div class="wrap">
+<h1>Ein Lidar misst Echos – die Bauart entscheidet, wo, wie dicht und welche</h1>
+<p class="lead">Lidar-Eigenschaften zum Ausprobieren: Laufzeit und Reflektivität, Scan-Arten, die Kanalverteilung von Hesai AT128P und ATX, eine simulierte Punktwolke mit FS-Hütchen und der Return-Modus.</p>
+<nav class="nav scroll"><a href="#messen">Messprinzip</a><a href="#scan">Scan-Arten</a><a href="#kanaele">Kanalverteilung</a><a href="#wolke">Punktwolke</a><a href="#return">Return-Modus</a><a href="#daten">Datenblatt und Formeln</a><a href="#spick">Spickzettel</a></nav>
+<h2 id="messen">Ein Punkt: Laufzeit gibt die Distanz, Signalstärke die Reflektivität</h2>
+<div class="rig">
+ <div class="stage">
+  <div class="cvb"><canvas id="tofS"></canvas><div class="tag">Ein Laserpuls fliegt zum Ziel und zurück · <b>stark verlangsamt</b></div></div>
+  <div class="plots"><div class="plot"><canvas id="tofW"></canvas></div></div>
+ </div>
+ <div class="ctl">
+  <div class="btns" id="tpre"></div>
+  <div class="row"><label for="td">Distanz zum Ziel<output id="tdo"></output></label><input id="td" type="range" min="1" max="300" step="1" value="60"></div>
+  <div class="row"><label for="tr">Reflektivität des Ziels ρ<output id="tro"></output></label><input id="tr" type="range" min="1" max="100" step="1" value="10"></div>
+  <div class="row"><label for="ts">Fremdlicht (Sonne)<output id="tso"></output></label><input id="ts" type="range" min="0" max="100" step="1" value="0"></div>
+  <div class="btns"><button id="tR">Retroreflektor</button></div>
+  <div class="res r2">
+   <div><small>Laufzeit hin und zurück</small><b id="tt"></b></div>
+   <div><small>Rohsignal / Schwelle</small><b id="ta"></b></div>
+   <div><small>Lidar meldet Reflektivität</small><b id="tm" style="font-size:16px"></b></div>
+   <div><small>Max. Reichweite bei diesem ρ</small><b id="tx"></b></div>
+  </div>
+  <p class="hint">Vereinfachtes Modell: Ziel grösser als der Lichtfleck, Signal ∝ ρ / R². Kalibriert auf AT128P: 210 m bei 10 % Reflektivität.</p>
+ </div>
+</div>
+<div class="ex">
+ <div><b>Distanz aus der Zeit</b>d = c · t / 2. Licht braucht für 1 m hin und zurück 6.67 ns. Für 3 cm Genauigkeit muss die Elektronik auf 0.2 ns genau messen.</div>
+ <div><b>Signal fällt mit 1/R²</b>Doppelte Distanz, ein Viertel Signal. Darum wächst die Reichweite nur mit √ρ: eine viermal hellere Fläche sieht man doppelt so weit. Reifen und schwarzer Lack verschwinden zuerst.</div>
+ <div><b>Reflektivität ist kalibriert</b>Das Lidar rechnet die Distanz aus dem Rohsignal heraus. Dieselbe Fläche hat nah und fern denselben Wert. Retroreflektoren (Schilder, Nummernschilder) werfen das Licht gezielt zurück: Werte über 100 %, Sättigung, „Blooming“.</div>
+</div>
+</div></section>
+
+<!-- ================= 2 Scan-Arten ================= -->
+<section class="band alt" id="scan"><div class="wrap">
+<h2>Scan-Arten: Wer bewegt den Strahl?</h2>
+<p>Alle Lidars messen Punkt für Punkt per Laufzeit. Der Unterschied liegt darin, wie der Strahl übers Sichtfeld (FOV) wandert. Das bestimmt Bauform, Robustheit und das Muster in der Punktwolke.</p>
+<div class="rig">
+ <div class="stage">
+  <div class="cvb"><canvas id="scC"></canvas><div class="tag">Sichtfeld von vorne gesehen · <b>Rot</b>: aktuelle Strahlposition · Balken: Fortschritt im Frame</div></div>
+  <div class="plots"><div class="plot" style="height:120px"><canvas id="scP"></canvas></div></div>
+ </div>
+ <div class="ctl">
+  <div class="btns" id="spre"></div>
+  <div class="row"><label for="sp">Zeitlupe: ein Frame dauert<output id="spo"></output></label><input id="sp" type="range" min="0.5" max="8" step="0.1" value="3"></div>
+  <div class="info" id="sInfo"></div>
+ </div>
+</div>
+</div></section>
+
+<!-- ================= 3 Kanalverteilung ================= -->
+<section class="band" id="kanaele"><div class="wrap">
+<h2>Kanalverteilung: Wie viele Linien treffen das Hütchen?</h2>
+<p>Ein Kanal ist eine Laser-Empfänger-Linie mit festem Höhenwinkel. Der AT128P verteilt 128 Kanäle gleichmässig im 0.2°-Raster. Der ATX bündelt die Kanäle um den Horizont (ROI, 0.1°) und wird oben und unten gröber. Ob ein Hütchen in 40 m drei oder sechs Linien bekommt, hängt davon ab, und von Einbauhöhe und Neigung.</p>
+<div class="rig">
+ <div class="stage">
+  <div class="cvb"><canvas id="chS"></canvas><div class="tag">Seitenansicht · <b>Höhe stark überhöht</b> · hervorgehoben: Linien, die das Objekt treffen</div></div>
+  <div class="plots"><div class="plot" style="height:150px"><canvas id="chA"></canvas></div></div>
+ </div>
+ <div class="ctl">
+  <div class="seg" role="group" aria-label="Sensor" id="cSeg"><button data-s="at">AT128P</button><button data-s="ax">ATX</button><button data-s="both" class="on">beide</button></div>
+  <div class="btns" id="cObj"></div>
+  <div class="row"><label for="cd">Distanz zum Objekt<output id="cdo"></output></label><input id="cd" type="range" min="2" max="150" step="1" value="30"></div>
+  <div class="row"><label for="ch">Einbauhöhe Lidar<output id="cho"></output></label><input id="ch" type="range" min="0.2" max="2" step="0.05" value="0.6"></div>
+  <div class="row"><label for="cp">Neigung (+ = nach oben)<output id="cpo"></output></label><input id="cp" type="range" min="-5" max="5" step="0.1" value="0"></div>
+  <table class="mini"><thead><tr><th></th><th>Linien</th><th>Punkte/Linie</th><th>Punkte</th><th>Boden ab</th></tr></thead><tbody id="cT"></tbody></table>
+  <p class="hint">AT128P: −12.5° bis +12.9°, 128 × 0.2°, horizontal 0.1° (10 Hz). ATX: Beispielkonfiguration −12.4° bis +5.9°, ROI −4.1° bis +4.7° mit 0.1°, sonst 0.2°, horizontal 0.08°. Echte Winkel stehen in der Angle-Correction-Datei jedes Geräts.</p>
+ </div>
+</div>
+<div class="ex">
+ <div><b>Hütchen weit weg</b>Preset „Hütchen klein“, Distanz 60 m. Beim AT128P bleibt oft eine Linie, beim ATX zwei bis drei. Für Cone-Detection zählt die Linienzahl mehr als die Punkte pro Linie.</div>
+ <div><b>Neigung verschiebt die ROI</b>Beim ATX liegt die dichte Zone um 0°. Bei tiefem Einbau liegt das Hütchen knapp unter dem Horizont. Etwas nach unten neigen bringt die dichte Zone auf Hütchenhöhe, kostet aber Sicht nach oben.</div>
+ <div><b>Bodenlücke vor dem Auto</b>Die unterste Linie trifft den Boden erst nach h / tan(θmin). Näher davor sieht das Lidar nichts am Boden. Höher einbauen verlängert die Lücke.</div>
+</div>
+</div></section>
+
+<!-- ================= 4 Punktwolke ================= -->
+<section class="band alt" id="wolke"><div class="wrap">
+<h2>Punktwolke: Dieselbe Strecke mit beiden Sensoren</h2>
+<p>Eine simulierte FS-Strecke mit blauen und gelben Hütchen, ein Fussgänger, ein Auto mit Nummernschild, ein Strassenschild, Gebäude. Jeder Kanal und jeder Horizontalschritt ist ein Strahl. Punkte, deren Echo zu schwach ist (dunkel, flach getroffen, zu weit), fehlen.</p>
+<div class="rig">
+ <div class="stage" style="grid-template-rows:minmax(380px,1fr)">
+  <div class="v3" id="pc3"><div class="tag">Ziehen dreht · Mausrad zoomt · Rechtsklick verschiebt</div></div>
+ </div>
+ <div class="ctl">
+  <div class="seg" role="group" aria-label="Sensor" id="pSeg"><button data-s="at" class="on">AT128P</button><button data-s="ax">ATX</button></div>
+  <div class="row"><label for="ph">Einbauhöhe<output id="pho"></output></label><input id="ph" type="range" min="0.2" max="2" step="0.05" value="0.6"></div>
+  <div class="row"><label for="pp">Neigung<output id="ppo"></output></label><input id="pp" type="range" min="-5" max="5" step="0.1" value="0"></div>
+  <h3>Farbe nach</h3>
+  <div class="seg" role="group" aria-label="Farbe" id="pCol"><button data-c="rho" class="on">Reflektivität</button><button data-c="dist">Distanz</button><button data-c="ch">Kanal</button></div>
+  <div class="btns"><button id="pV1">Vogel</button><button id="pV2">Fahrer</button><button id="pV3">Seite</button><button id="pObj" class="on">Objekte</button></div>
+  <div class="res">
+   <div><small>Punkte im Frame</small><b id="pn"></b></div>
+   <div><small>Fussgänger 25 m</small><b id="pped"></b></div>
+   <div><small>Auto 45 m</small><b id="pcar"></b></div>
+   <div><small>Hütchenpaar 20 m</small><b id="pc20"></b></div>
+   <div><small>Hütchenpaar 40 m</small><b id="pc40"></b></div>
+   <div><small>Hütchenpaar 60 m</small><b id="pc60"></b></div>
+  </div>
+  <p class="hint">Reflektivität: hell = viel, <span style="color:var(--acc)">rot</span> = retroreflektierend. Kanal: ATX-ROI-Linien in Blau. Single Return, keine Störungen, keine Bewegung.</p>
+ </div>
+</div>
+<div class="ex">
+ <div><b>Streifen auf den Hütchen</b>Farbe „Reflektivität“, Ansicht „Fahrer“, nah heranzoomen. Weisser Streifen auf Blau und schwarzer Streifen auf Gelb sind in der Intensität sichtbar. Damit lässt sich die Farbe ohne Kamera schätzen.</div>
+ <div><b>Boden reisst ab</b>Asphalt wird flach getroffen. Das Echo wird mit cos θ schwächer, darum endet der Boden lange vor dem Gebäude. Höher einbauen trifft steiler.</div>
+ <div><b>Schilder leuchten</b>Nummernschild und Schild sind retroreflektierend und erscheinen rot. In echten Daten sättigen sie oft und wirken dicker als sie sind.</div>
+</div>
+</div></section>
+
+<!-- ================= 5 Return-Modus ================= -->
+<section class="band" id="return"><div class="wrap">
+<h2>Return-Modus: Ein Schuss, mehrere Echos – welches wird zum Punkt?</h2>
+<p>Der Lichtfleck wird mit der Distanz grösser. Trifft er teilweise eine Kante, Regentropfen oder eine Scheibe, kommen mehrere Echos zurück. Im Single-Return-Modus gibt das Lidar pro Schuss einen Punkt aus, im Dual-Return-Modus zwei, bei doppelter Datenrate.</p>
+<div class="rig">
+ <div class="stage" style="grid-template-rows:minmax(220px,.8fr) minmax(200px,1fr)">
+  <div class="cvb"><canvas id="rtS"></canvas><div class="tag">Von oben · Lichtfleck überhöht · <b>gefüllte Punkte</b> = Ausgabe</div></div>
+  <div class="plots"><div class="plot" style="height:100%;min-height:200px"><canvas id="rtW"></canvas></div></div>
+ </div>
+ <div class="ctl">
+  <div class="btns" id="rPre"></div>
+  <h3>Modus</h3>
+  <div class="btns" id="rMode"></div>
+  <div class="row"><label for="rf">Anteil Lichtfleck auf Vordergrund<output id="rfo"></output></label><input id="rf" type="range" min="0" max="100" step="1" value="40"></div>
+  <div class="row"><label for="r1">Distanz Vordergrund<output id="r1o"></output></label><input id="r1" type="range" min="1" max="60" step="0.1" value="10"></div>
+  <div class="row"><label for="r2">Distanz Hintergrund<output id="r2o"></output></label><input id="r2" type="range" min="1" max="100" step="0.1" value="25"></div>
+  <div class="row"><label for="p1">ρ Vordergrund<output id="p1o"></output></label><input id="p1" type="range" min="1" max="100" step="1" value="50"></div>
+  <div class="row"><label for="p2">ρ Hintergrund<output id="p2o"></output></label><input id="p2" type="range" min="1" max="100" step="1" value="30"></div>
+  <div class="res">
+   <div><small>Echos über Schwelle</small><b id="rn"></b></div>
+   <div><small>Ausgabe</small><b id="ro" style="font-size:15px;white-space:normal"></b></div>
+   <div><small>Punktrate AT128P</small><b id="rr"></b></div>
+  </div>
+  <p class="hint">Pulsbreite hier ≈ 0.6 m in Distanz. Echos näher beieinander verschmelzen zu einem Peak.</p>
+ </div>
+</div>
+<div class="ex">
+ <div><b>Strongest</b>Das stärkste Echo gewinnt. Preset „Regen“: Ein Tropfen nah vor dem Sensor ist heller als das dunkle Ziel in 40 m. Der Punkt landet im Regen.</div>
+ <div><b>Last</b>Das letzte Echo gewinnt. Sieht durch Regen, Staub und Gebüsch. Preset „Scheibe“: Last liefert den Punkt hinter der Scheibe, nicht die Scheibe.</div>
+ <div><b>Dual</b>Zwei Echos pro Schuss, doppelte Punktrate (AT128P: 1.54 → 3.07 Mio. Punkte/s). Gut an Kanten und Vegetation, kostet Bandbreite und Rechenzeit.</div>
+ <div><b>Mischpunkt</b>Preset „Kante nah“: Liegen Vorder- und Hintergrund näher als die Pulsbreite, verschmelzen die Echos. Der Punkt schwebt dazwischen. Dual hilft hier nicht, nur ein Filter.</div>
+</div>
+</div></section>
+
+<!-- ================= 6 Datenblatt + Formeln ================= -->
+<section class="band alt" id="daten"><div class="wrap">
+<h2>AT128P und ATX im Datenblatt</h2>
+<table class="stack">
+<thead><tr><th>Eigenschaft</th><th>AT128P</th><th>ATX</th></tr></thead>
+<tbody>
+<tr><td data-l="Eigenschaft">Bauart</td><td data-l="AT128P">Hybrid Solid-State, 1D-Drehspiegel</td><td data-l="ATX">Hybrid Solid-State, Nachfolger auf AT-Plattform (4. Generation)</td></tr>
+<tr><td data-l="Eigenschaft">Kanäle</td><td data-l="AT128P">128, gleichmässig verteilt</td><td data-l="ATX">je nach Version, bis 256; ungleichmässig mit ROI</td></tr>
+<tr><td data-l="Eigenschaft">FOV (H × V)</td><td data-l="AT128P">120° × 25.4°</td><td data-l="ATX">120°–140° × 20°–25.6°, je nach Version</td></tr>
+<tr><td data-l="Eigenschaft">Feinste Auflösung</td><td data-l="AT128P">0.1° (H) × 0.2° (V); Nahbereich bis 7.2 m: 0.8° V</td><td data-l="ATX">0.08° (H) × 0.1° (V) in der ROI</td></tr>
+<tr><td data-l="Eigenschaft">Reichweite</td><td data-l="AT128P">210 m bei 10 %</td><td data-l="ATX">200 m bei 10 %, 300 m max.</td></tr>
+<tr><td data-l="Eigenschaft">Punktrate</td><td data-l="AT128P">1.536 Mio./s single, 3.072 Mio./s dual</td><td data-l="ATX">je nach Konfiguration</td></tr>
+<tr><td data-l="Eigenschaft">Bildrate</td><td data-l="AT128P">10 / 20 Hz (20 Hz halbiert die H-Auflösung)</td><td data-l="ATX">10 / 20 Hz</td></tr>
+<tr><td data-l="Eigenschaft">Grösse, Leistung</td><td data-l="AT128P">136 × 114 × 49 mm, 940 g, 13.5 W</td><td data-l="ATX">60 % kleiner, etwa halb so schwer, 8 W, Fenster 25 mm hoch</td></tr>
+<tr><td data-l="Eigenschaft">Anschluss</td><td data-l="AT128P">1000BASE-T1, PTP-Zeitsync</td><td data-l="ATX"></td></tr>
+</tbody></table>
+<div class="cols">
+ <div><h3>Faustformeln</h3>
+  <div class="eq">d = c · t / 2</div>
+  <div class="eq">Signal ∝ <em>ρ</em> · cos θ / R² &nbsp;→&nbsp; R<sub>max</sub> ∝ √<em>ρ</em></div>
+  <div class="eq">Punktabstand ≈ d · Δφ<sub>[rad]</sub> &nbsp; (0.1° bei 40 m ≈ 7 cm)</div>
+  <div class="eq">Linien auf Objekt ≈ H / (d · Δθ<sub>[rad]</sub>)</div>
+ </div>
+ <div><h3>Hybrid Solid-State heisst</h3><p>Laser und Empfänger sind fest, nur ein Spiegel bewegt sich. Beim AT128P feuern 128 Laserkanäle elektronisch nacheinander (vertikal), ein eindimensional drehender Spiegel verteilt sie horizontal über 120°. Weniger bewegte Masse als ein rotierender Kopf, aber nur nach vorne.</p>
+  <h3>Ein Frame ist nicht ein Moment</h3><p>Ein Frame bei 10 Hz dauert 100 ms. Fährt das Auto mit 20 m/s, bewegt es sich währenddessen 2 m. Jeder Punkt hat seinen eigenen Zeitstempel; mit Odometrie wird die Wolke entzerrt (Deskewing). Flash-Lidars haben das Problem nicht.</p></div>
+</div>
+<p class="hint" style="margin-top:20px">Quellen: <a href="https://www.hesaitech.com/en/AT128">Hesai AT128</a> · <a href="https://www.hesaitech.com/product/atx/">Hesai ATX</a> · <a href="https://hesaitech.com/wp-content/uploads/AT128P_User_Manual_A02-en-240710-1.pdf">AT128P User Manual</a>. ATX-Werte sind plattformabhängig; die Kanalverteilung in dieser Demo ist eine Beispielkonfiguration.</p>
+</div></section>
+
+<!-- ================= 7 Spickzettel ================= -->
+<section class="band" id="spick"><div class="wrap">
+<h2>Spickzettel: Was sehe ich, woher kommt es</h2>
+<table class="stack">
+<thead><tr><th>Symptom in den Daten</th><th>Ursache</th><th>Was hilft</th></tr></thead>
+<tbody id="tb"></tbody>
+</table>
+</div></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id),D2R=Math.PI/180,LG=Math.log10,C0=299792458,FONT='13px "Schibsted Grotesk",sans-serif';
+const clamp01=v=>Math.max(0,Math.min(1,v));
+
+// ---------- Colours (resolve light-dark() for canvas)
+const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+let PC={};
+function colors(){const g=v=>{probe.style.color=`var(${v})`;return getComputedStyle(probe).color};PC={ink:g('--ink'),mut:g('--mut'),line:g('--line'),pan:g('--pan'),bg:g('--bg'),acc:g('--acc'),acc2:g('--acc2')};}
+colors();
+const rgba=(c,a)=>c.replace('rgb(','rgba(').replace(')',`,${a})`);
+function cv(c){const r=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;if(!W||!H)return null;
+ if(c.width!==Math.round(W*r)||c.height!==Math.round(H*r)){c.width=Math.round(W*r);c.height=Math.round(H*r);}
+ const x=c.getContext('2d');x.setTransform(r,0,0,r,0,0);x.font=FONT;return {x,W,H};}
+const VIS=new Map(),io=new IntersectionObserver(es=>es.forEach(e=>VIS.set(e.target,e.isIntersecting)));
+const watch=el=>{VIS.set(el,true);io.observe(el);return el};
+const seen=el=>VIS.get(el)!==false;
+const btnRow=(id,items,fn)=>{$(id).innerHTML=items.map((p,i)=>`<button data-i="${i}">${p[0]}</button>`).join('');
+ $(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;[...$(id).children].forEach(c=>c.classList.toggle('on',c===b));fn(items[b.dataset.i],+b.dataset.i)};};
+const segRow=(id,key,fn)=>{$(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;[...$(id).children].forEach(c=>c.classList.toggle('on',c===b));fn(b.dataset[key])};};
+
+// ---------- Spickzettel
+const TIPS=[
+ ['Hütchen in grosser Distanz hat nur 1–2 Linien','vertikale Auflösung reicht nicht, Hütchen liegt ausserhalb der dichten Zone','Sensor so neigen, dass die ROI auf Hütchenhöhe liegt; Tracking über mehrere Frames'],
+ ['Punkte schweben zwischen Objekt und Hintergrund','Mischpunkt: Echos von Kante und Hintergrund verschmelzen','Nachbarschafts- oder Winkelfilter; Dual Return trennt nur bei genug Abstand'],
+ ['Wolke von Punkten direkt vor dem Sensor bei Regen/Staub','Strongest Return erwischt Tropfen oder Staub','Last Return oder Dual + Filter auf nahe, schwache Punkte'],
+ ['Schilder und Nummernschilder wirken dicker','Retroreflektor sättigt den Empfänger (Blooming)','Punkte mit Sättigungs-Intensität gesondert behandeln'],
+ ['Schwarze Autos und Reifen fehlen auf Distanz','tiefe Reflektivität; Reichweite wächst nur mit √ρ','Reichweite immer bei 10 % lesen, nicht beim Maximalwert'],
+ ['Boden endet früh oder ist fleckig','flacher Auftreffwinkel, Signal ∝ cos θ','höher einbauen oder Bodenmodell statt Bodenpunkte'],
+ ['Boden direkt vor dem Fahrzeug fehlt','unterste Linie trifft Boden erst ab h / tan(θmin)','Einbauhöhe und Neigung prüfen; Nahbereich anders abdecken'],
+ ['Nahbereich (&lt; 7 m) wirkt grob','AT128P: vertikal nur 0.8° bis 7.2 m','für Nahbereich nicht auf AT128P allein verlassen'],
+ ['Wolke wirkt bei Fahrt verzogen','Frame dauert 100 ms, Punkte haben unterschiedliche Zeitstempel','Deskewing mit Punkt-Zeitstempel und Odometrie'],
+ ['Netzwerk läuft voll','Dual Return verdoppelt die Punktrate','Single Return, wenn Dual nicht gebraucht wird']];
+$('tb').innerHTML=TIPS.map(r=>`<tr>${r.map((c,i)=>`<td data-l="${['Symptom','Ursache','Was hilft'][i]}">${c}</td>`).join('')}</tr>`).join('');
+
+// ================= Part 1: time of flight =================
+const R10=210,T={d:60,rho:.1,retro:false,sun:0,p:0};
+const rhoT=()=>T.retro?3:T.rho,thrT=()=>1+3*T.sun;
+const amp=(rho,d)=>rho/.1*(R10/d)**2;
+const rmax=(rho,s)=>R10*Math.sqrt(rho/.1/(1+3*s));
+const fx=v=>v>=100?Math.round(v).toLocaleString('de-CH'):v.toFixed(1);
+btnRow('tpre',[['Weisses Papier ~80 %',80],['Asphalt ~10 %',10],['Schwarzer Lack ~5 %',5],['Reifen ~2 %',2],['Schild (retro)',-1]],p=>{if(p[1]<0)T.retro=true;else{T.retro=false;$('tr').value=p[1]}tui()});
+$('tR').onclick=()=>{T.retro=!T.retro;tui()};
+function tui(){T.d=+$('td').value;T.rho=+$('tr').value/100;T.sun=+$('ts').value/100;
+ $('tdo').textContent=T.d+' m';$('tro').textContent=T.retro?'retro (≫ 100 %)':Math.round(T.rho*100)+' %';$('tso').textContent=Math.round(T.sun*100)+' %';
+ $('tR').classList.toggle('on',T.retro);
+ const A=amp(rhoT(),T.d),ok=A>=thrT();
+ $('tt').textContent=(2*T.d/C0*1e9).toFixed(T.d<10?1:0)+' ns';
+ $('ta').textContent=ok?'×'+fx(A/thrT()):'zu schwach';$('ta').style.color=ok?'var(--ink)':'var(--acc)';
+ $('tm').textContent=ok?(T.retro?'> 100 % (retro)':Math.round(T.rho*100)+' %'):'kein Punkt';$('tm').style.color=ok?'var(--ink)':'var(--acc)';
+ const R=rmax(rhoT(),T.sun);$('tx').textContent=R>300?'> 300 m':Math.round(R)+' m';}
+['td','tr','ts'].forEach(i=>$(i).addEventListener('input',()=>{if(i==='tr')T.retro=false;tui()}));tui();
+
+function drawTof(dt){
+ T.p=(T.p+dt/2.6)%1;
+ const c=cv($('tofS'));if(!c)return;const {x,W,H}=c;x.clearRect(0,0,W,H);
+ const L=60,Rr=W-36,X=d=>L+(Rr-L)*d/300,yc=H*.52,A=amp(rhoT(),T.d),ok=A>=thrT();
+ x.strokeStyle=PC.line;x.lineWidth=1;x.beginPath();x.moveTo(L,H-28);x.lineTo(Rr,H-28);x.stroke();
+ x.fillStyle=PC.mut;[0,50,100,150,200,250,300].forEach(d=>{x.fillRect(X(d),H-32,1,8);x.fillText(d+' m',X(d)-(d?14:4),H-10)});
+ const R=rmax(rhoT(),T.sun);
+ if(R<=300){x.setLineDash([4,4]);x.strokeStyle=PC.acc;x.beginPath();x.moveTo(X(R),40);x.lineTo(X(R),H-28);x.stroke();x.setLineDash([]);x.fillStyle=PC.acc;x.textAlign=X(R)>W-130?'right':'left';x.fillText('max. Reichweite '+Math.round(R)+' m',X(R)+(x.textAlign==='right'?-5:5),52);x.textAlign='left';}
+ // sensor
+ x.fillStyle=PC.ink;x.fillRect(L-34,yc-18,30,36);x.fillStyle=PC.acc;x.fillRect(L-4,yc-6,4,12);
+ x.fillStyle=PC.mut;x.fillText('Lidar',L-34,yc+34);
+ // beam
+ const tx=X(T.d);x.strokeStyle=rgba(PC.acc,.3);x.lineWidth=2;x.beginPath();x.moveTo(L,yc);x.lineTo(tx,yc);x.stroke();
+ // target
+ const th=Math.min(H*.42,110);
+ if(T.retro){x.fillStyle=PC.acc;x.fillRect(tx,yc-th/2,10,th);x.fillStyle='rgba(255,255,255,.75)';for(let y=yc-th/2;y<yc+th/2;y+=12)x.fillRect(tx,y,10,5);}
+ else{const v=Math.round(25+215*Math.pow(T.rho,.6));x.fillStyle=`rgb(${v},${v},${v})`;x.fillRect(tx,yc-th/2,10,th);}
+ x.strokeStyle=PC.ink;x.lineWidth=1;x.strokeRect(tx+.5,yc-th/2+.5,10,th);
+ // sun
+ if(T.sun>0){x.save();x.globalAlpha=Math.min(1,.25+T.sun);x.fillStyle='#e8a33a';x.strokeStyle='#e8a33a';const sx=W-48,sy=40;x.beginPath();x.arc(sx,sy,11,0,7);x.fill();
+  for(let i=0;i<8;i++){const a=i*Math.PI/4;x.beginPath();x.moveTo(sx+Math.cos(a)*15,sy+Math.sin(a)*15);x.lineTo(sx+Math.cos(a)*21,sy+Math.sin(a)*21);x.stroke();}x.restore();}
+ // pulse
+ const out=T.p<.5,pos=out?T.d*T.p*2:T.d*(2-2*T.p);
+ if(out){x.fillStyle=PC.acc;x.beginPath();x.arc(X(pos),yc,6,0,7);x.fill();}
+ else{const s=ok?Math.min(1,.35+LG(A/thrT())/3):.25;x.globalAlpha=s;x.fillStyle=PC.acc;x.beginPath();x.arc(X(pos),yc,2+4*s,0,7);x.fill();x.globalAlpha=1;
+  if(!ok&&T.p>.9){x.fillStyle=PC.acc;x.fillText('Echo unter der Schwelle',L+4,yc-26);}}
+ x.fillStyle=PC.ink;x.fillText(`d = ${T.d} m`,tx-14,yc+th/2+18);
+}
+function drawTofW(){
+ const c=cv($('tofW'));if(!c)return;const {x,W,H}=c;x.clearRect(0,0,W,H);
+ const tr=2*T.d/C0*1e9,tmax=Math.max(80,tr*1.35),pad=44,top=24,bot=22,A=amp(rhoT(),T.d),th=thrT();
+ const ymin=.1,ymax=Math.max(100,A*4),Y=v=>top+(1-(LG(Math.max(ymin,v))-LG(ymin))/(LG(ymax)-LG(ymin)))*(H-top-bot),X=t=>pad+t/tmax*(W-pad-12);
+ x.fillStyle=PC.mut;x.fillText('Empfangssignal über Zeit (log)',pad,15);
+ x.strokeStyle=rgba(PC.mut,.25);x.beginPath();
+ for(let e=0;e<=LG(ymax);e+=e<2?1:Math.ceil(LG(ymax)/4)){const v=10**e;x.moveTo(pad,Y(v));x.lineTo(W-12,Y(v));x.fillText('×'+(v>=1000?(v/1000)+'k':v),4,Y(v)+4);}x.stroke();
+ const ts=tmax>1500?500:tmax>600?200:tmax>200?50:20;for(let t=0;t<=tmax;t+=ts)x.fillText(t+(t?'':' ns'),X(t)-(t?8:0),H-6);
+ x.setLineDash([5,4]);x.strokeStyle=PC.acc;x.beginPath();x.moveTo(pad,Y(th));x.lineTo(W-12,Y(th));x.stroke();x.setLineDash([]);x.fillStyle=PC.acc;x.fillText('Schwelle',W-70,Y(th)-5);
+ x.fillStyle=rgba(PC.acc,.35);x.fillRect(X(0),top,3,H-top-bot);
+ const sg=Math.max(1.6,tmax/180);x.strokeStyle=PC.ink;x.lineWidth=1.5;x.beginPath();
+ for(let i=0;i<=400;i++){const t=tmax*i/400,n=(.12+.5*T.sun)*(.4+Math.random()),v=n+A*Math.exp(-((t-tr)**2)/(2*sg*sg));x[i?'lineTo':'moveTo'](X(t),Y(v));}x.stroke();
+ x.strokeStyle=PC.mut;x.lineWidth=1;const ct=T.p*tr;x.beginPath();x.moveTo(X(ct),top);x.lineTo(X(ct),H-bot);x.stroke();
+}
+
+// ================= Part 2: scan types =================
+const SCN={
+ rot:['Mechanisch rotierend',{fov:[360,40],life:1,desc:'32–128 Laser sitzen übereinander auf einem drehenden Kopf. Eine Umdrehung ist ein Frame. Jeder Kanal zeichnet einen Ring.',parts:'ganzer Messkopf dreht',ex:'Hesai OT128, XT32, Pandar; Ouster; Velodyne',plus:'360° Rundumsicht, bewährt',minus:'gross, teuer, viel bewegte Masse'}],
+ spiegel:['Hybrid: Drehspiegel',{fov:[120,25.4],life:1,desc:'Vertikal: 128 Laserkanäle fest übereinander, elektronisch nacheinander gefeuert. Horizontal: ein eindimensional drehender Spiegel lenkt sie über 120°. Gezeigt ist jede zweite Linie.',parts:'nur ein Spiegel',ex:'Hesai AT128P, ATX',plus:'auto-tauglich, hohe Auflösung, regelmässiges Zeilenmuster',minus:'nur nach vorne, ein Teil bewegt sich noch'}],
+ mems:['MEMS-Spiegel',{fov:[120,25],life:1,desc:'Ein millimeterkleiner Spiegel auf einem Chip schwingt schnell in einer Achse (resonant) und langsam in der anderen. Das ergibt ein Zickzack-Raster, dichter an den Rändern.',parts:'Mikrospiegel, wenige Gramm',ex:'z. B. Innoviz, RoboSense M-Serie',plus:'klein, leicht, ROI per Ansteuerung möglich',minus:'kleiner Spiegel sammelt wenig Licht; empfindlich auf Vibration und Temperatur'}],
+ prisma:['Rotierende Prismen',{fov:[70,70],round:true,life:5,desc:'Zwei Keilprismen drehen gegenläufig. Der Strahl läuft auf einer Rosette, die sich nie wiederholt. Je länger man integriert, desto dichter das Bild.',parts:'zwei Prismen',ex:'Livox (Mid-, Avia-Serie)',plus:'günstig, Abdeckung wächst mit der Zeit',minus:'ein einzelner Frame hat Lücken; keine Zeilen für zeilenbasierte Algorithmen'}],
+ flash:['Solid-State / Flash',{fov:[100,75],life:.45,desc:'Keine Mechanik. Die Szene wird auf einmal oder blockweise elektronisch ausgeleuchtet, ein Empfänger-Array misst wie eine Kamera jeden Pixel.',parts:'keine',ex:'Hesai FT120 (fully solid-state)',plus:'robust, kein Verzerren durch Bewegung im Frame',minus:'Licht verteilt sich auf die ganze Szene: kurze Reichweite, für Nahbereich und toten Winkel'}],
+ opa:['Optical Phased Array',{fov:[100,30],life:.6,desc:'Viele optische Antennen auf einem Chip verschieben die Phase des Lichts und lenken den Strahl ohne Mechanik, in beliebiger Reihenfolge. Hier: die Hälfte der Schüsse geht in eine wandernde ROI.',parts:'keine',ex:'meist Forschung, erste Produkte',plus:'Strahl springt frei, ROI beliebig',minus:'kaum serienreif, Effizienz und Reichweite'}]};
+const SK=Object.keys(SCN),ST={k:'spiegel',ph:0,clear:true,last:null,pts:[]};
+function sInfo(){const s=SCN[ST.k][1];$('sInfo').innerHTML=`<h3>${SCN[ST.k][0]}</h3><p>${s.desc}</p><dl><dt>Bewegt sich</dt><dd>${s.parts}</dd><dt>Beispiele</dt><dd>${s.ex}</dd><dt>Plus</dt><dd>${s.plus}</dd><dt>Minus</dt><dd>${s.minus}</dd><dt>FOV hier</dt><dd>${s.fov[0]}° × ${s.fov[1]}°</dd></dl>`;}
+btnRow('spre',SK.map(k=>[SCN[k][0],k]),p=>{ST.k=p[1];ST.ph=0;ST.clear=true;sInfo()});
+$('spre').children[1].classList.add('on');sInfo();
+const sui=()=>$('spo').textContent=(+$('sp').value).toFixed(1)+' s (echt 0.1 s)';$('sp').addEventListener('input',sui);sui();
+function emit(k,a,b,put){
+ if(k==='rot'||k==='spiegel'){const N=k==='rot'?360:240,R=k==='rot'?32:64;for(let c=Math.ceil(a*N);c<=b*N;c++){const u=(c%N)/N;for(let r=0;r<R;r++)put(u,r/(R-1));}}
+ else if(k==='mems'){const N=9000;for(let i=Math.ceil(a*N);i<=b*N;i++){const s=(i%N)/N;put(.5+.5*Math.sin(2*Math.PI*45*s),1-s);}}
+ else if(k==='prisma'){const N=5000;for(let i=Math.ceil(a*N);i<=b*N;i++){const t=i/N,w1=2*Math.PI*17*t,w2=2*Math.PI*10.618*t;put(.5+.25*(Math.cos(w1)+Math.cos(w2)),.5+.25*(Math.sin(w1)-Math.sin(w2)));}}
+ else if(k==='flash'){if(Math.floor(b)>Math.floor(a))for(let i=0;i<80;i++)for(let j=0;j<60;j++)put((i+.5)/80,(j+.5)/60);}
+ else if(k==='opa'){const N=3500,cu=.5+.32*Math.sin(b*1.3),cvv=.5+.2*Math.sin(b*.7);for(let i=Math.ceil(a*N);i<=b*N;i++){if(Math.random()<.5)put(Math.random(),Math.random());else put(clamp01(cu+(Math.random()-.5)*.25),clamp01(cvv+(Math.random()-.5)*.35));}}
+}
+function drawScan(dt){
+ const c=cv($('scC'));if(!c)return;const {x,W,H}=c,s=SCN[ST.k][1],sp=+$('sp').value;
+ const a=ST.ph;ST.ph+=dt/sp;const b=ST.ph,now=ST.ph,life=s.life;
+ if(ST.clear){ST.pts=[];ST.clear=false;}
+ emit(ST.k,a,b,(u,v)=>{if(s.round&&(u-.5)**2+(v-.5)**2>.25)return;ST.pts.push(u,v,now);ST.last=[u,v];});
+ let k0=0;while(k0<ST.pts.length&&now-ST.pts[k0+2]>life)k0+=3;if(k0)ST.pts.splice(0,k0);
+ const m=26,aw=W-2*m,ah=H-2*m-26;let bw=aw,bh=aw*s.fov[1]/s.fov[0],str=false;if(bh>ah){bh=ah;bw=ah*s.fov[0]/s.fov[1]}if(bh<ah*.55){bh=ah*.55;str=true}
+ const bx=(W-bw)/2,by=m+20+(ah-bh)/2;
+ x.clearRect(0,0,W,H);x.fillStyle=PC.ink;
+ const P=ST.pts;for(let i=0;i<P.length;i+=3){x.globalAlpha=Math.max(0,1-(now-P[i+2])/life);x.fillRect(bx+P[i]*bw-.75,by+(1-P[i+1])*bh-.75,1.5,1.5);}
+ x.globalAlpha=1;x.strokeStyle=PC.line;x.lineWidth=1;
+ if(s.round){x.beginPath();x.ellipse(bx+bw/2,by+bh/2,bw/2,bh/2,0,0,7);x.stroke();}else x.strokeRect(bx+.5,by+.5,bw,bh);
+ if(ST.last&&ST.k!=='flash'){x.fillStyle=PC.acc;x.beginPath();x.arc(bx+ST.last[0]*bw,by+(1-ST.last[1])*bh,4,0,7);x.fill();}
+ x.fillStyle=PC.mut;x.fillText(`${s.fov[0]}° × ${s.fov[1]}°${str?' · Höhe gestreckt':''}`,bx,by+bh+18);
+ x.fillStyle=PC.line;x.fillRect(bx+bw-120,by+bh+10,120,4);x.fillStyle=PC.acc;x.fillRect(bx+bw-120,by+bh+10,120*(b%1),4);
+}
+// small side schematics
+function drawScanP(t){
+ const c=cv($('scP'));if(!c)return;const {x,W,H}=c;x.clearRect(0,0,W,H);
+ x.fillStyle=PC.mut;x.fillText('Prinzip, von der Seite',12,16);
+ const cx=W/2,cy=H/2+8,k=ST.k;x.strokeStyle=PC.ink;x.fillStyle=PC.ink;x.lineWidth=1.5;
+ const beam=(x0,y0,a,l,al=1)=>{x.strokeStyle=rgba(PC.acc,al);x.beginPath();x.moveTo(x0,y0);x.lineTo(x0+Math.cos(a)*l,y0+Math.sin(a)*l);x.stroke();x.strokeStyle=PC.ink;};
+ if(k==='rot'){const a=t*2;x.beginPath();x.ellipse(cx-80,cy,26,8,0,0,7);x.stroke();x.fillRect(cx-106,cy-22,52,44*0+22);x.strokeRect(cx-106,cy-22,52,44);
+  for(let i=0;i<5;i++)beam(cx-54,cy-16+i*8,(-12+i*6)*D2R,140,.4+.6*Math.max(0,Math.cos(a)));x.fillStyle=PC.mut;x.fillText('Kopf dreht ↻',cx-106,cy+38);}
+ else if(k==='spiegel'){x.strokeRect(cx-150,cy-20,22,40);x.fillStyle=PC.mut;x.fillText('128 Laser',cx-170,cy+36);
+  for(let i=0;i<5;i++)beam(cx-128,cy-12+i*6,0,58,.6);const a=Math.sin(t*3)*.5;x.save();x.translate(cx-60,cy);x.rotate(a+Math.PI/4);x.fillStyle=PC.ink;x.fillRect(-3,-22,6,44);x.restore();
+  for(let i=0;i<5;i++)beam(cx-60,cy-12+i*6,-2*a-Math.PI/2+Math.PI/2,150,.6);x.fillStyle=PC.mut;x.fillText('Spiegel schwenkt horizontal',cx-30,cy+36);}
+ else if(k==='mems'){x.strokeRect(cx-150,cy-6,22,12);beam(cx-128,cy,0,60,.7);const a=Math.sin(t*12)*.25;x.save();x.translate(cx-60,cy);x.rotate(a+Math.PI/4);x.fillStyle=PC.ink;x.fillRect(-2,-8,4,16);x.restore();beam(cx-60,cy,-2*a,150);x.fillStyle=PC.mut;x.fillText('Mikrospiegel schwingt',cx-60,cy+34);}
+ else if(k==='prisma'){x.strokeRect(cx-150,cy-6,22,12);beam(cx-128,cy,0,40,.7);
+  [[-80,t*3],[-50,-t*2]].forEach(([dx,a])=>{x.save();x.translate(cx+dx,cy);x.beginPath();x.moveTo(-8,-24);x.lineTo(8,-24+Math.sin(a)*8);x.lineTo(8,24+Math.sin(a)*8);x.lineTo(-8,24);x.closePath();x.stroke();x.restore();});
+  beam(cx-42,cy,Math.sin(t*3)*.18+Math.sin(-t*2)*.18,150);x.fillStyle=PC.mut;x.fillText('zwei Prismen drehen gegenläufig',cx-80,cy+40);}
+ else if(k==='flash'){x.strokeRect(cx-150,cy-14,22,28);const on=(ST.ph%1)<.12;for(let i=-4;i<=4;i++)beam(cx-128,cy,i*.09,180,on?.8:.12);x.fillStyle=PC.mut;x.fillText('ganze Szene auf einmal',cx-60,cy+40);}
+ else if(k==='opa'){x.strokeRect(cx-150,cy-14,22,28);for(let i=0;i<6;i++)x.fillRect(cx-128,cy-12+i*5,4,2);beam(cx-124,cy,Math.sin(t*7.3)*.3*Math.cos(t*2.1),170);x.fillStyle=PC.mut;x.fillText('Strahl elektronisch gelenkt',cx-60,cy+40);}
+}
+
+// ================= Part 3: channel distribution =================
+const AT=[],AX=[];for(let i=0;i<128;i++)AT.push(+(-12.5+i*.2).toFixed(2));
+for(let a=-12.4;a<-4.15;a+=.2)AX.push(+a.toFixed(2));for(let a=-4.1;a<4.75;a+=.1)AX.push(+a.toFixed(2));for(let a=4.9;a<5.95;a+=.2)AX.push(+a.toFixed(2));
+const SENS={at:{n:'AT128P',v:AT,hr:.1,R10:210,cap:260,roi:null},ax:{n:'ATX*',v:AX,hr:.08,R10:200,cap:300,roi:[-4.1,4.7]}};
+const OBJ=[['Hütchen klein',{h:.325,w:.228,cone:true}],['Hütchen gross',{h:.505,w:.285,cone:true}],['Fussgänger',{h:1.75,w:.5,dz:.35}],['Auto (Heck)',{h:1.5,w:1.8,dz:4.5}]];
+const CH={s:'both',o:OBJ[0][1]};
+btnRow('cObj',OBJ,p=>{CH.o=p[1];cui()});$('cObj').children[0].classList.add('on');
+segRow('cSeg','s',s=>{CH.s=s;cui()});
+function chHits(S,d,h,p,o){const out=[];S.v.forEach((a,i)=>{const e=(a+p)*D2R,y=h+d*Math.tan(e);if(y>=0&&y<=o.h)out.push({i,a,y});});return out;}
+function chStats(S,d,h,p,o){const hits=chHits(S,d,h,p,o),sp=d*Math.tan(S.hr*D2R);let pts=0;
+ hits.forEach(k=>{const w=o.cone?o.w*(1-.8*k.y/o.h):o.w;pts+=w/sp;});
+ const emin=(S.v[0]+p)*D2R,g=emin<0?h/Math.tan(-emin):Infinity;
+ return {n:hits.length,ppl:hits.length?pts/hits.length:0,pts:Math.round(pts),g,hits};}
+function cui(){CH.d=+$('cd').value;CH.h=+$('ch').value;CH.p=+$('cp').value;
+ $('cdo').textContent=CH.d+' m';$('cho').textContent=CH.h.toFixed(2)+' m';$('cpo').textContent=(CH.p>0?'+':'')+CH.p.toFixed(1)+'°';
+ $('cT').innerHTML=['at','ax'].map(k=>{const r=chStats(SENS[k],CH.d,CH.h,CH.p,CH.o);
+  return `<tr><td style="color:${k==='ax'?'var(--acc2)':'var(--ink)'};font-weight:700">${SENS[k].n}</td><td>${r.n}</td><td>${r.ppl.toFixed(1)}</td><td>${r.pts}</td><td>${isFinite(r.g)?r.g.toFixed(1)+' m':'–'}</td></tr>`}).join('');}
+['cd','ch','cp'].forEach(i=>$(i).addEventListener('input',cui));cui();
+function drawCh(){
+ const c=cv($('chS'));if(!c)return;const {x,W,H}=c;x.clearRect(0,0,W,H);
+ const {d,h,p,o}=CH,xmax=Math.max(d*1.25+(o.dz||o.w),8),ymin=-.08,ymax=Math.max(o.h*1.7,h*1.6,1.2);
+ const L=44,Rr=W-14,T0=30,B=H-26,X=m=>L+(Rr-L)*m/xmax,Y=m=>B-(m-ymin)/(ymax-ymin)*(B-T0);
+ const ex=((B-T0)/(ymax-ymin))/((Rr-L)/xmax);
+ x.fillStyle=PC.mut;x.textAlign='right';x.fillText(`Höhe ×${ex.toFixed(0)} überhöht`,W-14,46);x.textAlign='left';
+ for(let m=0;m<=xmax;m+=xmax>60?20:xmax>25?10:xmax>10?5:2){x.fillRect(X(m),B,1,5);x.fillText(m+' m',X(m)-8,H-8);}
+ x.strokeStyle=PC.ink;x.lineWidth=1.5;x.beginPath();x.moveTo(L,Y(0));x.lineTo(Rr,Y(0));x.stroke();
+ const show=CH.s==='both'?['at','ax']:[CH.s];
+ // object
+ const ox=X(d),dz=o.cone?o.w:(o.dz||.4);x.fillStyle=rgba(PC.mut,.22);x.strokeStyle=PC.ink;x.lineWidth=1;x.beginPath();
+ if(o.cone){const t=o.w*.1;x.moveTo(ox,Y(0));x.lineTo(X(d+o.w/2-t),Y(o.h));x.lineTo(X(d+o.w/2+t),Y(o.h));x.lineTo(X(d+o.w),Y(0));}
+ else{x.rect(ox,Y(o.h),X(d+dz)-ox,Y(0)-Y(o.h));}x.closePath();x.fill();x.stroke();
+ // rays
+ show.forEach(k=>{const S=SENS[k],col=k==='ax'?PC.acc2:PC.ink,st=chStats(S,d,h,p,o),hit=new Set(st.hits.map(q=>q.i));
+  S.v.forEach((a,i)=>{const e=(a+p)*D2R,tn=Math.tan(e);let xe=xmax;if(tn<0)xe=Math.min(xe,h/-tn);if(hit.has(i))xe=d;
+   x.strokeStyle=rgba(col,hit.has(i)?.95:.13);x.lineWidth=hit.has(i)?1.4:1;x.beginPath();x.moveTo(X(0),Y(h));x.lineTo(X(xe),Y(h+xe*tn));x.stroke();});
+  st.hits.forEach(q=>{x.fillStyle=col;x.beginPath();x.arc(ox+(k==='ax'?3:-3),Y(q.y),2.5,0,7);x.fill();});
+  if(isFinite(st.g)&&st.g<xmax){x.fillStyle=rgba(col,.5);x.fillRect(X(0),Y(0)+(k==='ax'?6:2),X(st.g)-X(0),3);}
+ });
+ x.fillStyle=PC.acc;x.beginPath();x.arc(X(0),Y(h),5,0,7);x.fill();
+ x.fillStyle=PC.mut;x.fillText('Bodenlücke',X(0)+4,Y(0)+22);
+}
+function drawChA(){
+ const c=cv($('chA'));if(!c)return;const {x,W,H}=c;x.clearRect(0,0,W,H);
+ const {d,h,p,o}=CH,L=64,Rr=W-12,lo=-14,hi=14,X=a=>L+(a-lo)/(hi-lo)*(Rr-L);
+ x.fillStyle=PC.mut;x.fillText('Höhenwinkel der Kanäle inkl. Neigung · Band = Winkelbereich des Objekts',L,15);
+ const a0=Math.atan2(-h,d)/D2R,a1=Math.atan2(o.h-h,d)/D2R;x.fillStyle=rgba(PC.acc,.16);x.fillRect(X(a0),24,Math.max(1,X(a1)-X(a0)),H-50);
+ for(let a=-12;a<=12;a+=4){x.fillStyle=PC.mut;x.fillText((a>0?'+':'')+a+'°',X(a)-10,H-8);x.fillStyle=rgba(PC.mut,.3);x.fillRect(X(a),24,1,H-50);}
+ [['at',34],['ax',H/2+10]].forEach(([k,y0])=>{const S=SENS[k],col=k==='ax'?PC.acc2:PC.ink,hit=new Set(chHits(S,d,h,p,o).map(q=>q.i));
+  x.fillStyle=col;x.fillText(S.n,6,y0+16);
+  if(S.roi){x.fillStyle=rgba(col,.12);x.fillRect(X(S.roi[0]+p),y0-2,X(S.roi[1]+p)-X(S.roi[0]+p),30);}
+  S.v.forEach((a,i)=>{x.fillStyle=hit.has(i)?PC.acc:rgba(col,.75);x.fillRect(X(a+p)-.5,y0+(hit.has(i)?-2:2),hit.has(i)?2:1,hit.has(i)?30:22);});});
+ x.fillStyle=PC.mut;x.fillText('* ATX: Beispielkonfiguration',W-170,H-26+0);
+}
+
+// ================= Part 4: point cloud =================
+const P3={s:'at',h:.6,p:0,c:'rho',obj:true};
+const curve=z=>.0012*z*z;
+const WORLD=[];
+(function(){
+ for(let k=1;k<=16;k++){const z=-5*k,cx=curve(z),tag=k===4?'c20':k===8?'c40':k===12?'c60':null;
+  WORLD.push({t:'cone',cx:cx-1.6,cz:z,r0:.114,r1:.03,h:.325,blue:true,tag});
+  WORLD.push({t:'cone',cx:cx+1.6,cz:z,r0:.114,r1:.03,h:.325,blue:false,tag});}
+ const box=(mn,mx,rho,tag,col)=>WORLD.push({t:'box',mn,mx,rho,tag,col});
+ box([-4.75,0,-25.2],[-4.25,1.75,-24.85],.3,'ped',0x8a857d);
+ box([-5.9,0,-49.5],[-4.1,1.5,-45],.4,'car',0x5d5850);
+ box([-5.26,.45,-45.04],[-4.74,.56,-45],3,'car',0xc8371e);
+ box([8.96,0,-55.04],[9.04,2,-54.96],.3,null,0x8a857d);
+ box([8.55,2,-55.05],[9.45,2.6,-55],3,null,0xc8371e);
+ box([-18,0,-75],[-11,7,-20],.25,null,0xbab4aa);
+ box([-30,0,-92],[40,4,-90],.2,null,0xbab4aa);
+ WORLD.forEach(o=>{const cx=o.t==='cone'?o.cx:(o.mn[0]+o.mx[0])/2,cz=o.t==='cone'?o.cz:(o.mn[2]+o.mx[2])/2,
+  rb=o.t==='cone'?o.r0:Math.hypot(o.mx[0]-o.mn[0],o.mx[2]-o.mn[2])/2,dist=Math.hypot(cx,cz);
+  o.az=Math.atan2(cx,-cz)/D2R;o.aw=dist>rb?Math.asin(rb/dist)/D2R+.2:180;});
+})();
+function coneRho(o,y){const s=y>.14&&y<.2;return o.blue?(s?.6:.12):(s?.05:.5);}
+function hitCone(o,O,d){const px=O[0]-o.cx,pz=O[2]-o.cz,k=(o.r0-o.r1)/o.h,A0=o.r0-k*O[1],B=k*d[1];
+ const a=d[0]*d[0]+d[2]*d[2]-B*B,b=2*(px*d[0]+pz*d[2]+A0*B),cc=px*px+pz*pz-A0*A0;let disc=b*b-4*a*cc;if(disc<0||Math.abs(a)<1e-12)return null;disc=Math.sqrt(disc);
+ for(const t of [(-b-disc)/(2*a),(-b+disc)/(2*a)].sort((u,v)=>u-v)){if(t<=0)continue;const y=O[1]+t*d[1];if(y<0||y>o.h)continue;
+  const hx=px+t*d[0],hz=pz+t*d[2],n=Math.hypot(hx,hz)||1;return [t,Math.abs((hx*d[0]+hz*d[2])/n),coneRho(o,y)];}return null;}
+function hitBox(o,O,d){let tmin=-1e9,tmax=1e9,ax=0;for(let i=0;i<3;i++){if(Math.abs(d[i])<1e-12){if(O[i]<o.mn[i]||O[i]>o.mx[i])return null;continue}
+ let t1=(o.mn[i]-O[i])/d[i],t2=(o.mx[i]-O[i])/d[i];if(t1>t2){const q=t1;t1=t2;t2=q}if(t1>tmin){tmin=t1;ax=i}if(t2<tmax)tmax=t2;if(tmin>tmax)return null}
+ return tmin>0?[tmin,Math.abs(d[ax]),o.rho]:null;}
+function cast(){
+ const S=SENS[P3.s],O=[0,P3.h,0],pos=[],val=[],stats={n:0,ped:0,car:0,c20:0,c40:0,c60:0};
+ for(let az=-60;az<=60+1e-9;az+=S.hr){
+  const cand=WORLD.filter(o=>Math.abs(az-o.az)<=o.aw),sa=Math.sin(az*D2R),ca=Math.cos(az*D2R);
+  S.v.forEach((a,row)=>{const e=(a+P3.p)*D2R,ce=Math.cos(e),d=[sa*ce,Math.sin(e),-ca*ce];
+   let best=null,tag=null;
+   if(d[1]<0){const t=-O[1]/d[1];best=[t,-d[1],.15];}
+   for(const o of cand){const r=o.t==='cone'?hitCone(o,O,d):hitBox(o,O,d);if(r&&(!best||r[0]<best[0])){best=r;tag=o.tag;}}
+   if(!best)return;const [t,cs,rho]=best,re=rho*cs;
+   if(t<.5||t>Math.min(S.cap,S.R10*Math.sqrt(re/.1)))return;
+   pos.push(O[0]+d[0]*t,O[1]+d[1]*t,O[2]+d[2]*t);val.push(re,t,row,S.roi&&a>=S.roi[0]&&a<=S.roi[1]?1:0);
+   stats.n++;if(tag)stats[tag]++;});}
+ return {pos,val,stats};}
+// three scene
+const box3=$('pc3'),R3=new THREE.WebGLRenderer({antialias:true,alpha:true});R3.setPixelRatio(Math.min(2,devicePixelRatio||1));box3.appendChild(R3.domElement);
+const sc3=new THREE.Scene(),cam3=new THREE.PerspectiveCamera(45,1,.05,600),oc3=new THREE.OrbitControls(cam3,R3.domElement);oc3.enableDamping=true;
+sc3.add(new THREE.HemisphereLight(0xffffff,0x887766,.9));
+const size3=()=>{const W=box3.clientWidth,H=box3.clientHeight;if(!W||!H)return;R3.setSize(W,H,false);cam3.aspect=W/H;cam3.updateProjectionMatrix();};new ResizeObserver(size3).observe(box3);size3();
+const grid3=new THREE.GridHelper(200,40,0x8a857d,0x8a857d);grid3.material.transparent=true;grid3.material.opacity=.18;grid3.position.z=-60;sc3.add(grid3);
+const ghosts=new THREE.Group();sc3.add(ghosts);
+WORLD.forEach(o=>{let m;const mat=new THREE.MeshBasicMaterial({color:o.t==='cone'?(o.blue?0x1d5f8a:0xd9a400):o.col,transparent:true,opacity:.16,depthWrite:false});
+ if(o.t==='cone'){m=new THREE.Mesh(new THREE.CylinderGeometry(o.r1,o.r0,o.h,16),mat);m.position.set(o.cx,o.h/2,o.cz);}
+ else{m=new THREE.Mesh(new THREE.BoxGeometry(o.mx[0]-o.mn[0],o.mx[1]-o.mn[1],o.mx[2]-o.mn[2]),mat);m.position.set((o.mn[0]+o.mx[0])/2,(o.mn[1]+o.mx[1])/2,(o.mn[2]+o.mx[2])/2);}
+ ghosts.add(m);});
+const sensor3=new THREE.Mesh(new THREE.BoxGeometry(.14,.05,.12),new THREE.MeshBasicMaterial({color:0xc8371e}));sc3.add(sensor3);
+const fovG=new THREE.BufferGeometry(),fovL=new THREE.LineSegments(fovG,new THREE.LineBasicMaterial({color:0xc8371e,transparent:true,opacity:.5}));sc3.add(fovL);
+const ptG=new THREE.BufferGeometry(),ptM=new THREE.PointsMaterial({size:2,sizeAttenuation:false,vertexColors:true}),pts3=new THREE.Points(ptG,ptM);sc3.add(pts3);
+let CL=null;
+function colorCloud(){if(!CL)return;const n=CL.pos.length/3,col=new Float32Array(n*3),C=k=>new THREE.Color(PC[k]),ink=C('ink'),mut=C('mut'),acc=C('acc'),acc2=C('acc2'),lineC=C('line'),tmp=new THREE.Color();
+ for(let i=0;i<n;i++){const [re,t,row,roi]=CL.val.slice(i*4,i*4+4);
+  if(P3.c==='rho'){if(re>1)tmp.copy(acc);else tmp.copy(lineC).lerp(ink,clamp01((LG(re)+2)/1.7));}
+  else if(P3.c==='dist')tmp.copy(acc).lerp(acc2,clamp01(t/80));
+  else tmp.copy(roi?acc2:(row%2?mut:ink));
+  col[i*3]=tmp.r;col[i*3+1]=tmp.g;col[i*3+2]=tmp.b;}
+ ptG.setAttribute('color',new THREE.BufferAttribute(col,3));}
+function rebuild3(){
+ P3.h=+$('ph').value;P3.p=+$('pp').value;$('pho').textContent=P3.h.toFixed(2)+' m';$('ppo').textContent=(P3.p>0?'+':'')+P3.p.toFixed(1)+'°';
+ CL=cast();ptG.setAttribute('position',new THREE.Float32BufferAttribute(CL.pos,3));ptG.computeBoundingSphere();colorCloud();
+ sensor3.position.set(0,P3.h,0);const S=SENS[P3.s],L=18,fv=[];
+ [[-60,S.v[0]],[60,S.v[0]],[60,S.v[S.v.length-1]],[-60,S.v[S.v.length-1]]].forEach(([az,el])=>{const e=(el+P3.p)*D2R;fv.push(0,P3.h,0,Math.sin(az*D2R)*Math.cos(e)*L,P3.h+Math.sin(e)*L,-Math.cos(az*D2R)*Math.cos(e)*L);});
+ fovG.setAttribute('position',new THREE.Float32BufferAttribute(fv,3));
+ const st=CL.stats,f=v=>v.toLocaleString('de-CH');$('pn').textContent=f(st.n);['ped','car','c20','c40','c60'].forEach(k=>$('p'+k).textContent=f(st[k]));}
+let rbT=null;const rb=()=>{clearTimeout(rbT);rbT=setTimeout(rebuild3,30)};
+['ph','pp'].forEach(i=>$(i).addEventListener('input',rb));
+segRow('pSeg','s',s=>{P3.s=s;rebuild3()});segRow('pCol','c',c=>{P3.c=c;colorCloud()});
+$('pObj').onclick=()=>{P3.obj=!P3.obj;ghosts.visible=P3.obj;$('pObj').classList.toggle('on',P3.obj)};
+const view=(p,t)=>{cam3.position.set(...p);oc3.target.set(...t);oc3.update();};
+$('pV1').onclick=()=>view([-9,9,8],[0,0,-24]);$('pV2').onclick=()=>view([0,P3.h+.25,-.25],[0,P3.h,-30]);$('pV3').onclick=()=>view([22,4,-22],[0,.5,-28]);
+view([-9,9,8],[0,0,-24]);rebuild3();
+
+// ================= Part 5: return mode =================
+const RT={mode:'strongest',sc:'kante'},SIG=.25;
+const RSC=[['Kante',{f:40,r1:10,r2:25,p1:50,p2:30,sc:'kante'}],['Kante nah',{f:50,r1:10,r2:10.4,p1:50,p2:50,sc:'kante'}],['Regen',{f:10,r1:3,r2:40,p1:30,p2:10,sc:'regen'}],['Scheibe',{f:30,r1:6,r2:20,p1:8,p2:50,sc:'glas'}],['Gebüsch',{f:50,r1:15,r2:16.5,p1:20,p2:30,sc:'busch'}]];
+const RM=[['Strongest','strongest'],['Last','last'],['First','first'],['Dual: Strongest + Last','sl'],['Dual: First + Last','fl']];
+btnRow('rPre',RSC,p=>{const v=p[1];['f','r1','r2','p1','p2'].forEach(k=>$(k==='f'?'rf':k).value=v[k]);RT.sc=v.sc;rui()});$('rPre').children[0].classList.add('on');
+btnRow('rMode',RM,p=>{RT.mode=p[1];rui()});$('rMode').children[0].classList.add('on');
+function rPeaks(){const xs=Math.max(RT.r2*1.15,5),pk=[];let pv=0,pp=0;
+ const s=r=>RT.A1*Math.exp(-((r-RT.r1)**2)/(2*SIG*SIG))+RT.A2*Math.exp(-((r-RT.r2)**2)/(2*SIG*SIG));
+ for(let r=.3;r<=xs;r+=.01){const v=s(r);if(pv>=1&&pv>pp&&pv>=v)pk.push({r:r-.01,a:pv});pp=pv;pv=v;}return {pk,s,xs};}
+function rOut(pk){if(!pk.length)return [];const st=pk.reduce((a,b)=>b.a>a.a?b:a),f=pk[0],l=pk[pk.length-1];
+ const m=RT.mode;let o=m==='strongest'?[st]:m==='last'?[l]:m==='first'?[f]:m==='sl'?[st,l]:[f,l];return [...new Set(o)];}
+function rui(){RT.f=+$('rf').value/100;RT.r1=+$('r1').value;
+ if(+$('r2').value<RT.r1+.1)$('r2').value=Math.min(100,RT.r1+.1);RT.r2=+$('r2').value;RT.p1=+$('p1').value/100;RT.p2=+$('p2').value/100;
+ $('rfo').textContent=Math.round(RT.f*100)+' %';$('r1o').textContent=RT.r1.toFixed(1)+' m';$('r2o').textContent=RT.r2.toFixed(1)+' m';$('p1o').textContent=Math.round(RT.p1*100)+' %';$('p2o').textContent=Math.round(RT.p2*100)+' %';
+ RT.A1=RT.f*amp(RT.p1,RT.r1);RT.A2=(1-RT.f)*amp(RT.p2,RT.r2);
+ const {pk}=rPeaks();RT.pk=pk;RT.out=rOut(pk);
+ $('rn').textContent=pk.length;
+ $('ro').textContent=RT.out.length?RT.out.map(q=>q.r.toFixed(1)+' m'+(Math.min(Math.abs(q.r-RT.r1),Math.abs(q.r-RT.r2))>.12?' (Misch)':'')).join(', '):'kein Punkt';
+ $('rr').textContent=RT.mode.length===2?'3.07 M/s':'1.54 M/s';}
+['rf','r1','r2','p1','p2'].forEach(i=>$(i).addEventListener('input',rui));rui();
+function drawRt(){
+ const c=cv($('rtS')),c2=cv($('rtW'));if(!c||!c2)return;const {pk,s,xs}=rPeaks();
+ const L=44,R=W=>W-14,XX=(W,m)=>L+(R(W)-L)*m/xs;
+ {const {x,W,H}=c;x.clearRect(0,0,W,H);const X=m=>XX(W,m),yc=H/2+10,hw=m=>4+(X(m)-L)*.07;
+  x.fillStyle=rgba(PC.acc,.12);x.beginPath();x.moveTo(L,yc-3);x.lineTo(R(W),yc-hw(xs));x.lineTo(R(W),yc+hw(xs));x.lineTo(L,yc+3);x.closePath();x.fill();
+  x.strokeStyle=rgba(PC.acc,.5);x.beginPath();x.moveTo(L,yc);x.lineTo(X(RT.r2),yc);x.stroke();
+  x.fillStyle=PC.ink;x.fillRect(L-26,yc-12,22,24);
+  // background
+  x.fillStyle=rgba(PC.acc2,.35+.5*RT.p2);x.fillRect(X(RT.r2),34,6,H-46);
+  // foreground
+  const xf=X(RT.r1),top=yc-hw(RT.r1),cov=2*hw(RT.r1)*RT.f;
+  if(RT.sc==='regen'){x.fillStyle=PC.acc2;for(let i=0;i<70;i++){const rx=RT.r1+(((i*37)%23)/23-.5)*RT.r1*.6,ry=yc+(((i*53)%31)/31-.5)*(H-60);x.beginPath();x.arc(X(rx),ry,1.6,0,7);x.fill();}}
+  else if(RT.sc==='glas'){x.fillStyle=rgba(PC.acc2,.35);x.fillRect(xf,34,3,H-46);}
+  else if(RT.sc==='busch'){x.fillStyle=rgba(PC.mut,.6);for(let i=0;i<40;i++){const ry=top+cov-((i*29)%41)/41*(cov+40),rx=RT.r1+((i*17)%13)/13*Math.min(1,(RT.r2-RT.r1)*.7);x.beginPath();x.arc(X(rx),ry,3,0,7);x.fill();}}
+  else{x.fillStyle=PC.ink;x.fillRect(xf,30,Math.max(6,X(RT.r1+.6)-xf),top+cov-30);}
+  x.fillStyle=PC.mut;x.fillText('Vordergrund',xf-30,H-8);x.fillText('Hintergrund',Math.min(X(RT.r2)-20,W-80),24);
+  pk.forEach(q=>{const o=RT.out.some(u=>Math.abs(u.r-q.r)<.005);x.beginPath();x.arc(X(q.r),yc,o?6:5,0,7);if(o){x.fillStyle=PC.acc;x.fill();}else{x.strokeStyle=PC.acc;x.lineWidth=1.5;x.stroke();}});
+  RT.out.forEach(q=>{if(Math.min(Math.abs(q.r-RT.r1),Math.abs(q.r-RT.r2))>.12){x.fillStyle=PC.acc;x.fillText('Mischpunkt',X(q.r)+8,yc-10);}});
+ }
+ {const {x,W,H}=c2;x.clearRect(0,0,W,H);const X=m=>XX(W,m),top=24,bot=22,ymin=.3,ymax=Math.max(30,RT.A1*3,RT.A2*3),Y=v=>top+(1-(LG(Math.max(ymin,v))-LG(ymin))/(LG(ymax)-LG(ymin)))*(H-top-bot);
+  x.fillStyle=PC.mut;x.fillText('Empfangssignal über Distanz (log) · gestrichelt: einzelne Echos',L,15);
+  for(let e=0;e<=LG(ymax);e++){x.fillStyle=rgba(PC.mut,.2);x.fillRect(L,Y(10**e),W-L-14,1);x.fillStyle=PC.mut;x.fillText('×'+(e>=3?10**(e-3)+'k':10**e),4,Y(10**e)+4);}
+  const st=xs>60?20:xs>25?10:xs>10?5:1;for(let m=0;m<=xs;m+=st)x.fillText(m+' m',X(m)-8,H-6);
+  x.setLineDash([5,4]);x.strokeStyle=PC.acc;x.beginPath();x.moveTo(L,Y(1));x.lineTo(W-14,Y(1));x.stroke();x.fillStyle=PC.acc;x.fillText('Schwelle',W-70,Y(1)-5);
+  [[RT.A1,RT.r1,PC.mut],[RT.A2,RT.r2,PC.acc2]].forEach(([A,r0,col])=>{x.strokeStyle=col;x.beginPath();for(let i=0;i<=500;i++){const r=xs*i/500;x[i?'lineTo':'moveTo'](X(r),Y(A*Math.exp(-((r-r0)**2)/(2*SIG*SIG))));}x.stroke();});
+  x.setLineDash([]);x.strokeStyle=PC.ink;x.lineWidth=1.6;x.beginPath();for(let i=0;i<=700;i++){const r=xs*i/700,n=.15*(.5+Math.random());x[i?'lineTo':'moveTo'](X(r),Y(s(r)+n));}x.stroke();x.lineWidth=1;
+  pk.forEach(q=>{const o=RT.out.some(u=>Math.abs(u.r-q.r)<.005);x.beginPath();x.arc(X(q.r),Y(q.a),o?5.5:4.5,0,7);if(o){x.fillStyle=PC.acc;x.fill();}else{x.strokeStyle=PC.acc;x.lineWidth=1.5;x.stroke();x.lineWidth=1;}});
+ }
+}
+
+// ---------- Loop
+[$('tofS'),$('scC'),$('chS'),$('pc3'),$('rtS')].forEach(watch);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{colors();colorCloud();ST.clear=true});
+let last=performance.now(),tt=0;
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;tt+=dt;
+ if(seen($('tofS'))){drawTof(dt);drawTofW();}
+ if(seen($('scC'))){drawScan(dt);drawScanP(tt);}
+ if(seen($('chS'))){drawCh();drawChA();}
+ if(seen($('pc3'))){oc3.update();R3.render(sc3,cam3);}
+ if(seen($('rtS')))drawRt();
+ requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
