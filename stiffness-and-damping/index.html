@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stiffness und Damping</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sachlich, Laborblatt, ruhig
+   IDEA: ein Prüfstand mit Drehgelenken, wie im Isaac Sim 6.2 Gain Tuner
+   PICTURE: 3D-Gelenk mit Soll-Geisterarm, dann ein Fahrzeug mit Lenk- und Radgelenk, darunter live Schriebe
+   COLOUR and TYPE: Stein, Schwarz, Ziegelrot (Ziel / Feder), Blau (Dämpfer); Schibsted Grotesk
+   LAYOUT: Prüfstand oben, Fahrzeug, Alltagsbeispiele, Formeln, Spickzettel */
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--pan:light-dark(#fff,#211f1c);--ink:light-dark(#141210,#ece9e4);--mut:light-dark(#5d5850,#a49e95);--line:light-dark(#cfcac2,#3a3632);--acc:#c8371e;--acc2:light-dark(#1d5f8a,#6fb0dc)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2{line-height:1.05;text-wrap:balance;margin:0 0 .4em}h1{font-size:clamp(32px,5vw,48px)}h2{font-size:clamp(24px,3vw,32px)}h3{font-size:19px;margin:0 0 .3em}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}.alt{background:var(--pan)}
+p{max-width:70ch}code{overflow-wrap:anywhere;font-size:.92em}pre,.scroll{overflow-x:auto}a{color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.lead{color:var(--mut);font-size:17px;margin:0 0 24px}
+.nav{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin:0 0 22px}.nav a{color:var(--mut)}
+.rig{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+.stage{background:var(--pan);border:1px solid var(--line);display:grid;grid-template-rows:minmax(300px,46vh) auto}
+.alt .stage,.alt .ctl{background:var(--bg)}
+.v3{position:relative}.v3 canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block}
+.tag{position:absolute;left:12px;top:10px;right:12px;font-size:13px;color:var(--mut);pointer-events:none}.tag b{color:var(--ink)}
+.plots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));border-top:1px solid var(--line)}
+.plot{position:relative;height:150px}.plot+.plot{border-left:1px solid var(--line)}.plot canvas{position:absolute;inset:0;width:100%;height:100%}
+.ctl{background:var(--pan);border:1px solid var(--line);padding:18px;display:flex;flex-direction:column;gap:12px}
+.ctl h3{font-size:15px;margin:4px 0 -4px}
+.row label{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:500}
+.row output{font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{width:100%;height:32px;accent-color:var(--acc)}
+.hint{font-size:13px;color:var(--mut);margin:0}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;font-size:14px;min-height:44px;padding:0 14px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button:hover,button.on{background:var(--ink);color:var(--pan)}.alt button:hover,.alt button.on{color:var(--bg)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.seg{display:flex}.seg button{flex:1}.seg button+button{border-left:0}
+.res{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+.res div{background:var(--pan);padding:8px 10px}.alt .res div{background:var(--bg)}.res small{display:block;font-size:13px;color:var(--mut)}.res b{font-size:19px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tq{font-size:13px}.tq div{display:grid;grid-template-columns:7.5em minmax(0,1fr) 5.5em;align-items:center;gap:8px;margin:4px 0}
+.tq i{display:block;height:10px;background:var(--line);position:relative}.tq i span{position:absolute;top:0;bottom:0;left:50%}
+.tq output{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:860px){.rig{grid-template-columns:minmax(0,1fr)}.plot+.plot{border-left:0;border-top:1px solid var(--line)}}
+</style>
+<section class="band"><div class="wrap">
+<h1>Stiffness zieht zum Ziel, Damping bremst die Bewegung</h1>
+<p class="lead">Joint Drives in Isaac Sim 6.2 (PhysX), zum Ausprobieren. Zuerst ein einzelnes Drehgelenk, dann ein Fahrzeug mit Lenkung und Antriebsrad wie bei Nina und Athena.</p>
+<nav class="nav scroll"><a href="#gelenk">Einzelnes Gelenk</a><a href="#fahrzeug">Fahrzeug</a><a href="#alltag">Alltagsbeispiele</a><a href="#formeln">Formeln und Isaac Sim 6.2</a><a href="#spick">Spickzettel</a></nav>
+<div class="rig" id="gelenk">
+ <div class="stage">
+  <div class="v3" id="v3"><div class="tag">Rot transparent: <b>Ziel</b> · Schwarz: <b>Ist</b> · Ziehen dreht die Ansicht</div></div>
+  <div class="plots"><div class="plot"><canvas id="pl"></canvas></div></div>
+ </div>
+ <div class="ctl">
+  <div class="btns" id="pre"></div>
+  <div class="row"><label for="k">Stiffness K<output id="ko"></output></label><input id="k" type="range" min="0" max="100" step="0.5" value="10"></div>
+  <div class="row"><label for="d">Damping D<output id="do"></output></label><input id="d" type="range" min="0" max="20" step="0.05" value="0.3"></div>
+  <div class="row"><label for="m">Masse am Armende<output id="mo"></output></label><input id="m" type="range" min="0.2" max="5" step="0.1" value="1"></div>
+  <div class="row"><label for="t">Zielwinkel<output id="to"></output></label><input id="t" type="range" min="-90" max="90" step="1" value="0"></div>
+  <div class="seg" role="group" aria-label="Drive type"><button id="mF" class="on">Drive: force</button><button id="mA">Drive: acceleration</button></div>
+  <div class="btns"><button id="b1">Auslenken 60°</button><button id="b2">Anstossen</button><button id="b3">Schwerkraft aus</button></div>
+  <div class="res"><div><small>Eigenfrequenz</small><b id="wn"></b></div><div><small>Dämpfungsgrad ζ</small><b id="ze"></b></div><div><small>Verhalten</small><b id="regime" style="font-size:15px;white-space:normal"></b></div></div>
+  <div class="tq">
+   <div><span>Feder K·e</span><i><span id="qk" style="background:var(--acc)"></span></i><output id="qko"></output></div>
+   <div><span>Dämpfer D·ė</span><i><span id="qd" style="background:var(--acc2)"></span></i><output id="qdo"></output></div>
+  </div>
+  <p class="hint">Arm 0.5 m, Punktmasse am Ende, reibungsfrei. Werte hier in Nm/rad und Nm·s/rad.</p>
+ </div>
+</div>
+</div></section>
+
+<style>
+.ex{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;margin:18px 0 0}
+.ex div{border-top:2px solid var(--ink);padding-top:10px;font-size:15px}.ex b{display:block}
+.pill{display:inline-block;font-size:13px;padding:1px 8px;border:1px solid var(--line);margin-right:6px;white-space:nowrap}
+</style>
+<section class="band alt" id="fahrzeug"><div class="wrap">
+<h2>Am Fahrzeug: Lenkung ist ein Position-Drive, das Rad ein Velocity-Drive</h2>
+<p>Beide Gelenke rechnen mit derselben Formel. Bei der Lenkung zählt der Winkel, also K &gt; 0. Beim Rad zählt nur die Drehzahl, also K = 0, und D wird zur Verstärkung auf den Drehzahlfehler.</p>
+<div class="rig" style="margin-top:20px">
+ <div class="stage">
+  <div class="v3" id="c3"><div class="tag">Vorderräder: <b>Lenkgelenk</b> (revolute, um die Hochachse) · Hinterräder: <b>Radgelenk</b> (continuous, um die Radachse)</div></div>
+  <div class="plots"><div class="plot"><canvas id="ps"></canvas></div><div class="plot"><canvas id="pw"></canvas></div></div>
+ </div>
+ <div class="ctl">
+  <div class="btns" id="cpre"></div>
+  <h3>Lenkgelenk · Position-Drive</h3>
+  <div class="row"><label for="sT">Ziel-Lenkwinkel<output id="sTo"></output></label><input id="sT" type="range" min="-30" max="30" step="1" value="20"></div>
+  <div class="row"><label for="sK">Stiffness K<output id="sKo"></output></label><input id="sK" type="range" min="0" max="200" step="1" value="60"></div>
+  <div class="row"><label for="sD">Damping D<output id="sDo"></output></label><input id="sD" type="range" min="0" max="10" step="0.05" value="0.6"></div>
+  <div class="btns"><button id="sJ">Schlagloch</button><button id="sW">Links-rechts</button></div>
+  <h3>Radgelenk · Velocity-Drive (K = 0)</h3>
+  <div class="row"><label for="wT">Ziel-Geschwindigkeit<output id="wTo"></output></label><input id="wT" type="range" min="0" max="30" step="1" value="15"></div>
+  <div class="row"><label for="wD">Damping D<output id="wDo"></output></label><input id="wD" type="range" min="0.5" max="40" step="0.5" value="8"></div>
+  <div class="row"><label for="wL">Last (Steigung, Rollwiderstand)<output id="wLo"></output></label><input id="wL" type="range" min="0" max="40" step="1" value="0"></div>
+  <div class="row"><label for="wM">Max Force (aus URDF effort)<output id="wMo"></output></label><input id="wM" type="range" min="5" max="100" step="1" value="60"></div>
+  <div class="res"><div><small>Lenkung ζ</small><b id="sz"></b></div><div><small>Rad ist</small><b id="wv"></b></div><div><small>Rad Fehler</small><b id="we"></b></div></div>
+  <p class="hint">Lenkung: Trägheit 0.05 kg·m². Rad: 0.5 kg·m² inkl. Fahrzeuganteil, Radius 0.25 m.</p>
+ </div>
+</div>
+<div class="ex">
+ <div><b>Lenkung pendelt nach</b>Preset „Lenkung schwingt“, dann „Links-rechts“. ζ ist klein, der Winkel schiesst über. D erhöhen bis ζ ≈ 0.7–1.</div>
+ <div><b>Rad erreicht Tempo nicht</b>Last auf 20 Nm stellen. Der Velocity-Drive ist ein reiner P-Regler auf ω: Es bleibt ein Fehler von Last ÷ D. D erhöhen, Fehler wird kleiner.</div>
+ <div><b>Motor zu schwach</b>Last hoch und Max Force klein. Das Moment wird begrenzt, egal wie gross D ist. In der Sim ist das die URDF-effort-Grenze.</div>
+</div>
+</div></section>
+
+<style>
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}
+.card{background:var(--pan);border:1px solid var(--line);padding:18px}
+.card svg{width:100%;height:90px;display:block;margin-bottom:10px}
+.card p{margin:0;font-size:15px}.card .k{color:var(--acc);font-weight:700}.card .dd{color:var(--acc2);font-weight:700}
+</style>
+<section class="band" id="alltag"><div class="wrap">
+<h2>Einfache Beispiele aus dem Alltag</h2>
+<p>Wer die Formeln nicht braucht: Jedes dieser Dinge hat eine Feder (<span style="color:var(--acc);font-weight:700">K</span>) und einen Dämpfer (<span style="color:var(--acc2);font-weight:700">D</span>).</p>
+<div class="cards" id="cards"></div>
+</div></section>
+
+<style>
+.eq{background:var(--pan);border:1px solid var(--line);padding:16px 18px;font-size:18px;overflow-x:auto;white-space:nowrap;margin:0 0 14px}
+.eq em{font-style:normal;color:var(--acc);font-weight:700}.eq u{text-decoration:none;color:var(--acc2);font-weight:700}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:24px 40px;margin-top:24px}
+ol{padding-left:1.2em;margin:.4em 0}li{margin:.25em 0}
+</style>
+<section class="band alt" id="formeln"><div class="wrap">
+<h2>Was der Joint Drive rechnet</h2>
+<div class="eq" style="background:var(--bg)">τ = <em>K</em> · (q<sub>ziel</sub> − q) + <u>D</u> · (q̇<sub>ziel</sub> − q̇) &nbsp;&nbsp; begrenzt auf ± maxForce</div>
+<div class="eq" style="background:var(--bg)">ω<sub>n</sub> = √(K / I) &nbsp;&nbsp;&nbsp; ζ = D / (2·I·ω<sub>n</sub>) = D / (2·√(K·I))</div>
+<p>Mit der Trägheit I ist das genau das Masse-Feder-Dämpfer-System von der JPE-Seite. ζ = 1 heisst kritisch gedämpft: am schnellsten am Ziel ohne Überschwingen.</p>
+<div class="cols">
+ <div><h3>Modi in Isaac Sim 6.2</h3>
+  <p><span class="pill">Position</span>K &gt; 0, D beliebig<br><span class="pill">Velocity</span>K = 0, D &gt; 0<br><span class="pill">None</span>K = 0 und D = 0, Gelenk frei oder per Effort gesteuert<br><span class="pill">Mimic</span>folgt einem anderen Gelenk</p></div>
+ <div><h3>Force vs. acceleration</h3><p>Bei <code>force</code> wirkt τ direkt, schwerere Teile reagieren langsamer. Bei <code>acceleration</code> wird durch die Masse bzw. Trägheit normiert, das Gelenk verhält sich wie ein idealer Aktor, unabhängig von der Beladung. Im Prüfstand oben mit dem Masse-Regler vergleichen.</p></div>
+ <div><h3>Einheiten – häufigste Falle</h3><p>Unter PhysX werden Drehgelenke in Grad gelesen; die DriveAPI-Werte im USD sind pro Grad. Isaac Lab und Newton rechnen pro Radiant. Werte nie blind zwischen Tools kopieren. Prismatic-Gelenke nutzen die Längeneinheit der Stage.</p></div>
+ <div><h3>Newton-Backend</h3><p>Dort heissen die Werte Kp / Kd (und Ki), gespeichert als <code>newton:kp</code>, <code>newton:kd</code>. PhysX-Gains lassen sich nicht übernehmen, unter Newton neu tunen.</p></div>
+ <div><h3>Gain Tuner (Tools › Robotics › Asset Editors › Gain Tuner)</h3>
+  <p>Position-Drive:</p><ol><li>D = 0, K erhöhen, bis das Gelenk nahe ans Ziel kommt.</li><li>K um eine Zehnerpotenz senken.</li><li>D etwa eine Zehnerpotenz unter K setzen, dann fein abstimmen.</li></ol>
+  <p>Velocity-Drive: K = 0, D erhöhen bis die Zieldrehzahl erreicht wird, bei erwarteter Last ca. 10 % dazu.</p></div>
+ <div><h3>Aus dem URDF</h3><p>Der Importer schreibt die Drive-Werte als UsdPhysics DriveAPI. Das URDF-<code>effort</code>-Limit wird zu <code>maxForce</code>, <code>friction</code> zur Gelenkreibung. Danach im Gain Tuner prüfen und testen, er zeigt ω<sub>n</sub> und ζ pro Gelenk.</p></div>
+</div>
+<p class="hint" style="margin-top:20px">Quellen: <a href="https://www.jpe-innovations.com/precision-point/interpretation-stiffness-damping/">JPE – Interpretation of stiffness and damping</a> · <a href="https://docs.isaacsim.omniverse.nvidia.com/6.2.0/robot_setup/ext_isaacsim_robot_setup_gain_tuner.html">Isaac Sim 6.2 Gain Tuner</a> · <a href="https://docs.isaacsim.omniverse.nvidia.com/6.2.0/robot_setup_tutorials/joint_tuning.html">Tutorial 11: Tuning Joint Drive Gains</a> · <a href="https://docs.isaacsim.omniverse.nvidia.com/6.2.0/importer_exporter/ext_isaacsim_asset_importer_urdf.html">URDF Importer 6.2</a></p>
+</div></section>
+
+<style>
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:700;border-bottom:2px solid var(--ink)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<section class="band" id="spick"><div class="wrap">
+<h2>Spickzettel: Was sehe ich, was drehe ich</h2>
+<table class="stack">
+<thead><tr><th>Symptom in der Sim</th><th>Ursache</th><th>Fix</th></tr></thead>
+<tbody id="tb"></tbody>
+</table>
+<h3 style="margin-top:32px">Startwerte für unsere Fahrzeuge</h3>
+<table class="stack">
+<thead><tr><th>Joint</th><th>Drive</th><th>K</th><th>D</th><th>Ziel</th></tr></thead>
+<tbody>
+<tr><td>Lenkung (revolute)</td><td>Position</td><td>gross</td><td>so dass ζ ≈ 0.7–1</td><td>Lenkwinkel folgen, ohne zu pendeln</td></tr>
+<tr><td>Antriebsrad (continuous)</td><td>Velocity</td><td>0</td><td>&gt; 0, mit Lastreserve</td><td>Drehzahl auch bergauf halten</td></tr>
+<tr><td>Nicht angetriebenes Rad</td><td>None</td><td>0</td><td>0</td><td>frei rollen</td></tr>
+<tr><td>Federung (prismatic)</td><td>Position</td><td>Federrate N/m</td><td>Dämpferrate N·s/m</td><td>K und D sind hier echte Fahrwerkswerte</td></tr>
+</tbody></table>
+</div></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id),D2R=Math.PI/180,clamp=(v,a)=>Math.max(-a,Math.min(a,v));
+
+// ---------- Static content
+const CARDS=[
+ ['Türschliesser','Die Feder zieht die Tür zu (<span class="k">K</span>), das Öl im Zylinder bremst (<span class="dd">D</span>). Gut eingestellt: Tür fällt leise ins Schloss = kritisch gedämpft. Zu wenig D: knallt. Zu viel D: ewig offen.','door'],
+ ['Autofederung','Feder trägt das Auto (<span class="k">K</span>), Stossdämpfer stoppt das Nachwippen (<span class="dd">D</span>). Kaputter Dämpfer: Auto hüpft nach jeder Bodenwelle mehrmals nach.','car'],
+ ['Gummiband im Honig','Gummiband allein: zieht zurück und schwingt (<span class="k">nur K</span>). In Honig getaucht: kommt langsam ohne Schwingen zurück (<span class="dd">viel D</span>).','band'],
+ ['Tempomat','Kein Positionsziel, nur ein Tempo. Je grösser der Tempofehler, desto mehr Gas (<span class="dd">D beim Velocity-Drive</span>). Bergauf bleibt ein kleiner Fehler, wenn der Regler zu schwach ist.','speed'],
+ ['Pendel','Auslenkung × <span class="k">K</span> ist die Rückstellkraft, sie bestimmt mit der Masse wie schnell es schwingt. <span class="dd">D</span> bestimmt, wie schnell das Schwingen abklingt.','pend']];
+const ICON={
+ door:'<rect x="20" y="10" width="6" height="74" fill="currentColor"/><path d="M26 14 L120 30 L120 78 L26 80Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M40 20 L95 28" stroke="var(--acc)" stroke-width="4"/><rect x="60" y="20" width="30" height="8" fill="var(--acc2)" transform="rotate(8 60 20)"/>',
+ car:'<path d="M20 60 h160 l-14-22 h-60 l-14-12 h-50z" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="55" cy="72" r="12" fill="currentColor"/><circle cx="150" cy="72" r="12" fill="currentColor"/><path d="M48 60 v-6 l7 -3 -7 -3 7 -3 -7 -3" stroke="var(--acc)" stroke-width="2.5" fill="none"/><rect x="62" y="44" width="5" height="16" fill="var(--acc2)"/>',
+ band:'<rect x="40" y="35" width="120" height="50" fill="var(--acc2)" opacity=".25"/><path d="M20 20 Q100 90 180 20" stroke="var(--acc)" stroke-width="4" fill="none"/><circle cx="100" cy="55" r="7" fill="currentColor"/>',
+ speed:'<path d="M40 75 A60 60 0 0 1 160 75" fill="none" stroke="currentColor" stroke-width="3"/><path d="M100 75 L135 38" stroke="var(--acc2)" stroke-width="4"/><path d="M128 25 l14 10" stroke="var(--acc)" stroke-width="4"/><circle cx="100" cy="75" r="5" fill="currentColor"/>',
+ pend:'<path d="M100 8 L100 12" stroke="currentColor" stroke-width="4"/><path d="M100 12 L140 70" stroke="currentColor" stroke-width="3"/><circle cx="140" cy="72" r="11" fill="currentColor"/><path d="M100 12 L100 72" stroke="var(--acc)" stroke-dasharray="4 4" stroke-width="2"/><path d="M70 82 Q100 92 130 82" stroke="var(--acc2)" stroke-width="3" fill="none"/>'};
+$('cards').innerHTML=CARDS.map(c=>`<div class="card"><svg viewBox="0 0 200 92" style="color:var(--ink)" aria-hidden="true">${ICON[c[2]]}</svg><h3>${c[0]}</h3><p>${c[1]}</p></div>`).join('');
+const TIPS=[
+ ['Gelenk schwingt nach oder überschiesst','zu wenig Damping (ζ < 0.7)','D erhöhen oder K senken'],
+ ['Gelenk kriecht langsam zum Ziel','zu viel Damping (ζ ≫ 1)','D senken oder K erhöhen'],
+ ['Gelenk bleibt neben dem Ziel stehen','Schwerkraft oder Last gegen zu kleines K','K erhöhen; maxForce prüfen'],
+ ['Rad erreicht Solldrehzahl nicht','Velocity-Drive: D zu klein für die Last','D erhöhen, ca. 10 % Reserve'],
+ ['Nichts hilft, Moment ist am Anschlag','maxForce (URDF effort) zu klein','effort im URDF oder maxForce prüfen'],
+ ['Gelenk zittert oder explodiert','K sehr gross bei kleiner Trägheit, Zeitschritt zu grob','K senken, mehr Substeps, Trägheit im URDF prüfen'],
+ ['Werte aus Isaac Lab wirken falsch','rad vs. Grad verwechselt','PhysX-USD pro Grad, Isaac Lab/Newton pro rad']];
+$('tb').innerHTML=TIPS.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+
+// ---------- Plot helper
+function plot(c,hist,lo,hi,ticks,title,fmt){
+ const r=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;if(!W||!H)return;
+ if(c.width!==Math.round(W*r)||c.height!==Math.round(H*r)){c.width=Math.round(W*r);c.height=Math.round(H*r);}
+ const x=c.getContext('2d');x.setTransform(r,0,0,r,0,0);x.clearRect(0,0,W,H);
+ const ink=getComputedStyle(document.body).color,pad=40,top=22,bot=10,Y=v=>top+(hi-Math.max(lo,Math.min(hi,v)))/(hi-lo)*(H-top-bot);
+ const t1=hist.length?hist[hist.length-1][0]:0,X=t=>pad+(t-(t1-8))/8*(W-pad-10);
+ x.font='13px "Schibsted Grotesk",sans-serif';x.fillStyle=ink;x.strokeStyle=ink;
+ x.globalAlpha=.55;x.fillText(title,pad,15);ticks.forEach(v=>x.fillText(fmt(v),2,Y(v)+4));
+ x.globalAlpha=.15;x.beginPath();ticks.forEach(v=>{x.moveTo(pad,Y(v));x.lineTo(W-10,Y(v))});x.stroke();x.globalAlpha=1;
+ if(hist.length<2)return;
+ x.strokeStyle='#c8371e';x.setLineDash([5,4]);x.lineWidth=1.5;x.beginPath();hist.forEach((p,i)=>x[i?'lineTo':'moveTo'](X(p[0]),Y(p[2])));x.stroke();
+ x.setLineDash([]);x.strokeStyle=ink;x.lineWidth=2;x.beginPath();hist.forEach((p,i)=>x[i?'lineTo':'moveTo'](X(p[0]),Y(p[1])));x.stroke();
+}
+const push=(h,t,a,b)=>{h.push([t,a,b]);while(h.length&&t-h[0][0]>8)h.shift();};
+
+// ---------- 3D helper
+const M=(c,o)=>{const m=new THREE.MeshStandardMaterial({color:c,metalness:.3,roughness:.55});if(o<1){m.transparent=true;m.opacity=o;m.depthWrite=false}return m};
+function scene(box,camPos,tgt){
+ const R=new THREE.WebGLRenderer({antialias:true,alpha:true});R.setPixelRatio(Math.min(2,devicePixelRatio||1));box.appendChild(R.domElement);
+ const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(38,1,0.01,50);cam.position.set(...camPos);
+ const oc=new THREE.OrbitControls(cam,R.domElement);oc.target.set(...tgt);oc.enableDamping=true;oc.enablePan=false;
+ sc.add(new THREE.HemisphereLight(0xffffff,0x887766,0.9));const dl=new THREE.DirectionalLight(0xffffff,0.8);dl.position.set(1,2,1.5);sc.add(dl);
+ const size=()=>{const W=box.clientWidth,H=box.clientHeight;if(!W||!H)return;R.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();};
+ const ro=new ResizeObserver(size);ro.observe(box);size();
+ return {sc,draw:()=>{oc.update();R.render(sc,cam)}};
+}
+
+// ================= Part 1: single joint =================
+const L=0.5,g=9.81,S={th:60*D2R,w:0,K:10,D:0.3,m:1,tgt:0,acc:false,grav:false,hist:[],t:0};
+const I=()=>S.m*L*L;
+const P=[['Nur Feder',{K:10,D:0}],['Unterdämpft',{K:10,D:0.3}],['Kritisch',{K:10,D:'crit'}],['Überdämpft',{K:10,D:12}],['Velocity (K=0)',{K:0,D:2}]];
+$('pre').innerHTML=P.map((p,i)=>`<button data-i="${i}">${p[0]}</button>`).join('');
+$('pre').onclick=e=>{const b=e.target.closest('button');if(!b)return;const p=P[b.dataset.i][1];
+ $('k').value=p.K;$('d').value=p.D==='crit'?Math.min(20,S.acc?2*Math.sqrt(p.K):2*Math.sqrt(p.K*I())):p.D;S.th=S.tgt+60*D2R;S.w=0;ui();};
+function ui(){
+ S.K=+$('k').value;S.D=+$('d').value;S.m=+$('m').value;S.tgt=+$('t').value*D2R;
+ $('ko').textContent=S.K.toFixed(1)+' Nm/rad';$('do').textContent=S.D.toFixed(2)+' Nm·s/rad';$('mo').textContent=S.m.toFixed(1)+' kg';$('to').textContent=$('t').value+'°';
+ const Ie=S.acc?1:I(),wn=Math.sqrt(S.K/Ie),z=S.K>0?S.D/(2*Math.sqrt(S.K*Ie)):Infinity;
+ $('wn').textContent=S.K>0?(wn/(2*Math.PI)).toFixed(2)+' Hz':'–';$('ze').textContent=isFinite(z)?z.toFixed(2):'–';
+ $('regime').textContent=S.K===0?(S.D>0?'nur Bremse':'frei'):z===0?'schwingt ewig':z<0.98?'unterdämpft':z<1.02?'kritisch':'überdämpft';
+ $('regime').style.color=S.K>0&&z<0.98?'var(--acc)':'var(--ink)';
+}
+['k','d','m','t'].forEach(i=>$(i).addEventListener('input',ui));
+const mode=a=>{S.acc=a;$('mF').classList.toggle('on',!a);$('mA').classList.toggle('on',a);ui()};
+$('mF').onclick=()=>mode(false);$('mA').onclick=()=>mode(true);
+$('b1').onclick=()=>{S.th=S.tgt+60*D2R;S.w=0};$('b2').onclick=()=>{S.w+=6};
+$('b3').onclick=()=>{S.grav=!S.grav;$('b3').textContent=S.grav?'Schwerkraft an':'Schwerkraft aus';$('b3').classList.toggle('on',S.grav)};
+ui();
+let tK=0,tD=0;
+function step1(dt){const n=20,h=dt/n;for(let i=0;i<n;i++){const s=S.acc?I():1;tK=S.K*(S.tgt-S.th)*s;tD=-S.D*S.w*s;
+ const tg=S.grav?-S.m*g*L*Math.sin(S.th):0;S.w+=(tK+tD+tg)/I()*h;S.th+=S.w*h;}S.t+=dt;push(S.hist,S.t,S.th,S.tgt);}
+function meters(){const mx=Math.max(5,S.K*1.2*(S.acc?I():1));
+ [['qk',tK],['qd',tD]].forEach(([id,v])=>{const el=$(id),f=Math.min(1,Math.abs(v)/mx)*50;el.style.width=f+'%';el.style.left=v<0?(50-f)+'%':'50%';$(id+'o').textContent=v.toFixed(2)+' Nm';});}
+const A=scene($('v3'),[0.9,0.35,1.3],[0,-0.15,0]);
+{const sc=A.sc;
+ const base=new THREE.Mesh(new THREE.BoxGeometry(.18,.5,.14),M(0x8a857d,1));base.position.set(0,0,-.13);sc.add(base);
+ const ax=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,.24,32),M(0x3a3632,1));ax.rotation.x=Math.PI/2;ax.position.z=-.04;sc.add(ax);
+ const floor=new THREE.Mesh(new THREE.CircleGeometry(.9,64),new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:.06}));floor.rotation.x=-Math.PI/2;floor.position.y=-.72;sc.add(floor);}
+function arm(c,o){const gr=new THREE.Group(),mt=M(c,o),r=new THREE.Mesh(new THREE.BoxGeometry(.04,L,.03),mt);r.position.y=-L/2;gr.add(r);
+ const b=new THREE.Mesh(new THREE.SphereGeometry(.06,32,16),mt);b.position.y=-L;gr.add(b);gr.userData.ball=b;A.sc.add(gr);return gr;}
+const ghost=arm(0xc8371e,.35),real=arm(0x1a1a19,1);
+const arcG=new THREE.BufferGeometry();A.sc.add(new THREE.Line(arcG,new THREE.LineBasicMaterial({color:0xc8371e})));
+function draw1(){real.rotation.z=S.th;ghost.rotation.z=S.tgt;const k=Math.cbrt(S.m);real.userData.ball.scale.set(k,k,k);ghost.userData.ball.scale.set(k,k,k);
+ const pts=[];for(let i=0;i<=24;i++){const a=S.tgt+(S.th-S.tgt)*i/24;pts.push(new THREE.Vector3(Math.sin(a)*.3,-Math.cos(a)*.3,.03));}arcG.setFromPoints(pts);A.draw();
+ plot($('pl'),S.hist,-135*D2R,135*D2R,[90*D2R,0,-90*D2R],'Gelenkwinkel, letzte 8 s',v=>Math.round(v/D2R)+'°');meters();}
+
+// ================= Part 2: vehicle =================
+const C={d:0,dw:0,Is:.05,Iw:.5,r:.25,w:0,ang:0,dist:0,t:0,hs:[],hw:[],wig:false,wt:0,maxS:40};
+const CP=[['Gut eingestellt',{sK:60,sD:0.6,wD:8,wL:0,wM:60}],['Lenkung schwingt',{sK:60,sD:0.05}],['Lenkung zäh',{sK:60,sD:8}],['Bergauf, D klein',{wD:2,wL:20,wM:60}],['Motor zu schwach',{wD:20,wL:30,wM:25}]];
+$('cpre').innerHTML=CP.map((p,i)=>`<button data-i="${i}">${p[0]}</button>`).join('');
+$('cpre').onclick=e=>{const b=e.target.closest('button');if(!b)return;const p=CP[b.dataset.i][1];Object.entries(p).forEach(([k,v])=>$(k).value=v);cui();};
+function cui(){
+ C.sT=+$('sT').value*D2R;C.sK=+$('sK').value;C.sD=+$('sD').value;C.vT=+$('wT').value/3.6;C.wD=+$('wD').value;C.wL=+$('wL').value;C.wM=+$('wM').value;
+ $('sTo').textContent=$('sT').value+'°';$('sKo').textContent=C.sK+' Nm/rad';$('sDo').textContent=C.sD.toFixed(2)+' Nm·s/rad';
+ $('wTo').textContent=$('wT').value+' km/h';$('wDo').textContent=C.wD.toFixed(1)+' Nm·s/rad';$('wLo').textContent=C.wL+' Nm';$('wMo').textContent=C.wM+' Nm';
+ const z=C.sK>0?C.sD/(2*Math.sqrt(C.sK*C.Is)):Infinity;$('sz').textContent=isFinite(z)?z.toFixed(2):'–';$('sz').style.color=z<0.6?'var(--acc)':'var(--ink)';
+}
+['sT','sK','sD','wT','wD','wL','wM'].forEach(i=>$(i).addEventListener('input',cui));cui();
+$('sJ').onclick=()=>{C.dw+=6};
+$('sW').onclick=()=>{C.wig=!C.wig;C.wt=0;$('sW').classList.toggle('on',C.wig)};
+function step2(dt){
+ if(C.wig){C.wt+=dt;$('sT').value=(Math.floor(C.wt/1.5)%2?-20:20);cui();}
+ const n=20,h=dt/n,wT=C.vT/C.r;
+ for(let i=0;i<n;i++){
+  const ts=clamp(C.sK*(C.sT-C.d)+C.sD*(0-C.dw),C.maxS);C.dw+=ts/C.Is*h;C.d+=C.dw*h;
+  const tw=clamp(C.wD*(wT-C.w),C.wM),load=C.wL*Math.tanh(C.w*5);
+  C.w+=(tw-load)/C.Iw*h;C.ang+=C.w*h;
+ }
+ C.t+=dt;C.dist+=C.w*C.r*dt;push(C.hs,C.t,C.d,C.sT);push(C.hw,C.t,C.w*C.r*3.6,C.vT*3.6);
+ const v=C.w*C.r*3.6,err=C.vT*3.6-v;$('wv').textContent=v.toFixed(1)+' km/h';$('we').textContent=err.toFixed(1)+' km/h';$('we').style.color=Math.abs(err)>1?'var(--acc)':'var(--ink)';
+}
+const B=scene($('c3'),[2.2,1.5,2.4],[0,0.15,0]);
+const grid=new THREE.GridHelper(12,24,0x8a857d,0x8a857d);grid.material.transparent=true;grid.material.opacity=.35;B.sc.add(grid);
+const car=new THREE.Group();B.sc.add(car);
+{const body=new THREE.Mesh(new THREE.BoxGeometry(.55,.12,1.25),M(0x1a1a19,1));body.position.y=.3;car.add(body);
+ const nose=new THREE.Mesh(new THREE.BoxGeometry(.3,.1,.35),M(0xc8371e,1));nose.position.set(0,.3,-.75);car.add(nose);
+ const axF=new THREE.Mesh(new THREE.BoxGeometry(.7,.04,.04),M(0x8a857d,1));axF.position.set(0,.25,-.45);car.add(axF);
+ const axR=axF.clone();axR.position.z=.45;car.add(axR);}
+function wheel(){const gr=new THREE.Group(),tire=new THREE.Mesh(new THREE.CylinderGeometry(.25,.25,.14,40),M(0x2a2725,1));tire.rotation.z=Math.PI/2;gr.add(tire);
+ const sp=new THREE.Mesh(new THREE.BoxGeometry(.15,.44,.04),M(0xd8d4cc,1));sp.position.x=0;gr.add(sp);const sp2=sp.clone();sp2.rotation.x=Math.PI/2;gr.add(sp2);
+ const mark=new THREE.Mesh(new THREE.BoxGeometry(.16,.06,.06),M(0xc8371e,1));mark.position.y=.2;gr.add(mark);return gr;}
+const W={},ghosts=[];
+[['fl',-.42,-.45],['fr',.42,-.45],['rl',-.42,.45],['rr',.42,.45]].forEach(([k,x,z])=>{
+ const knuckle=new THREE.Group();knuckle.position.set(x,.25,z);car.add(knuckle);const wh=wheel();knuckle.add(wh);W[k]={knuckle,wh};
+ if(k[0]==='f'){const gh=new THREE.Mesh(new THREE.BoxGeometry(.02,.02,.6),new THREE.MeshBasicMaterial({color:0xc8371e,transparent:true,opacity:.7}));gh.position.set(x,.08,z);B.sc.add(gh);ghosts.push(gh);
+  const ar=new THREE.Mesh(new THREE.BoxGeometry(.02,.02,.6),new THREE.MeshBasicMaterial({color:0x1d5f8a}));ar.position.y=-.17;knuckle.add(ar);}
+});
+function draw2(){
+ ['fl','fr'].forEach(k=>W[k].knuckle.rotation.y=C.d);ghosts.forEach(gh=>gh.rotation.y=C.sT);
+ Object.values(W).forEach(o=>o.wh.rotation.x=-C.ang);grid.position.z=(C.dist%0.5);B.draw();
+ plot($('ps'),C.hs,-35*D2R,35*D2R,[30*D2R,0,-30*D2R],'Lenkwinkel: Ist und Ziel',v=>Math.round(v/D2R)+'°');
+ plot($('pw'),C.hw,-2,32,[0,15,30],'Fahrzeuggeschwindigkeit km/h',v=>v);
+}
+
+// ---------- Loop
+let last=performance.now();
+function loop(now){const dt=Math.min(.033,(now-last)/1000);last=now;step1(dt);step2(dt);draw1();draw2();requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
