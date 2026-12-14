@@ -52,6 +52,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:700;border-bottom:2px solid var(--ink)}
 @media(max-width:860px){.rig{grid-template-columns:minmax(0,1fr)}.plot+.plot{border-left:0;border-top:1px solid var(--line)}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+footer.site{padding:28px max(5vw,16px) 40px}footer.site .wrap{border-top:1px solid var(--line);padding-top:16px;font-size:14px;color:var(--mut);display:flex;flex-wrap:wrap;gap:6px 24px}footer.site a{color:inherit}footer.site a:hover{color:var(--acc)}
 </style>
 </head>
 <body>
@@ -236,6 +237,13 @@ table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;p
 <tbody id="tb"></tbody>
 </table>
 </div></section>
+
+<footer class="site"><div class="wrap">
+ <a href="../">← Alle Demos</a>
+ <a href="https://blog.aslz.ch/">Blog</a>
+ <a href="https://github.com/Autonomous-System-ZHAW">GitHub</a>
+ <span>Autonomous Systems · ZHAW</span>
+</div></footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
